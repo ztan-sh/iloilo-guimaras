@@ -182,39 +182,10 @@ const resetSchedulesForDate = async (req, res) => {
     }
 };
 const calculateScheduleCapacity = async (schedule, bookings) => {
-    const targetVessel = normalizeText(canonicalVesselName(schedule.vesselName));
-    const targetTime = normalizeTime(schedule.departureTime || schedule.time);
-
-    const matchingBookings = bookings.filter((booking) => {
-        const bookingVessel = normalizeText(canonicalVesselName(
-            booking.vesselName ||
-            booking.ferryName ||
-            booking.vessel ||
-            booking.ferry ||
-            booking.selectedFerry?.vesselName ||
-            booking.selectedFerry?.ferryName ||
-            booking.selectedTrip?.vesselName ||
-            booking.selectedTrip?.ferryName ||
-            ""
-        ));
-
-        const bookingTime = normalizeTime(
-            booking.time ||
-            booking.departureTime ||
-            booking.tripTime ||
-            booking.selectedFerry?.time ||
-            booking.selectedFerry?.departureTime ||
-            booking.selectedTrip?.time ||
-            booking.selectedTrip?.departureTime ||
-            ""
-        );
-
-        if (bookingVessel) {
-            return bookingVessel === targetVessel;
-        }
-
-        return Boolean(bookingTime && targetTime && bookingTime === targetTime);
-    });
+    // Count only the bookings for THIS departure (date, time, direction and
+    // vessel). A vessel makes several crossings a day, so matching by vessel
+    // name alone made every crossing share one day-wide count.
+    const matchingBookings = bookings.filter((booking) => belongsToTrip(booking, schedule));
 
     const passengers =
         matchingBookings.reduce(
@@ -239,24 +210,30 @@ const calculateScheduleCapacity = async (schedule, bookings) => {
             0
         );
 
-    const motorcycles = matchingBookings.reduce((total, booking) => {
-        const vehicle = normalizeText(
-            booking.vehicleType ||
-            booking.vehicle ||
-            booking.vehicleDetails?.type ||
-            ""
-        );
-
-        return vehicle.includes("motorcycle")
-            ? total + 1
-            : total;
-    }, 0);
+    // hasMotorcycle treats "No Motorcycle" correctly (a plain
+    // includes("motorcycle") check counted passenger-only bookings).
+    const motorcycleBookings = matchingBookings.filter(hasMotorcycle);
+    const motorcycles = motorcycleBookings.length;
+    const walkInMotorcycles = motorcycleBookings.filter(booking => booking.ticketSource === "WALK_IN").length;
+    const onlineMotorcycles = motorcycles - walkInMotorcycles;
 
     const passengerCapacity =
         Number(schedule.passengerCapacity) || PASSENGER_CAPACITY;
 
     const motorcycleCapacity =
-        Number(schedule.motorcycleCapacity) || MOTORCYCLE_CAPACITY;
+        Number(schedule.motorcycleCapacity ?? MOTORCYCLE_CAPACITY);
+
+    // Part of the motorcycle space can be reserved for terminal (walk-in)
+    // sales. Online passengers may only use the rest.
+    const walkInMotorcycleCapacity = Math.min(
+        motorcycleCapacity,
+        Math.max(0, Number(schedule.walkInMotorcycleCapacity) || 0)
+    );
+    const onlineMotorcycleCapacity = motorcycleCapacity - walkInMotorcycleCapacity;
+    const onlineMotorcycleRemaining = Math.max(0, Math.min(
+        onlineMotorcycleCapacity - onlineMotorcycles,
+        motorcycleCapacity - motorcycles
+    ));
 
     const manualClosure =
         await FerryClosure.findOne({
@@ -342,11 +319,15 @@ const calculateScheduleCapacity = async (schedule, bookings) => {
         motorcycles,
         vehicleCapacity: motorcycleCapacity,
         motorcycleCapacity,
-        vehicleRemaining: Math.max(0, motorcycleCapacity - motorcycles),
-        motorcycleRemaining: Math.max(0, motorcycleCapacity - motorcycles),
+        walkInMotorcycleCapacity,
+        onlineMotorcycleCapacity,
+        onlineMotorcycles,
+        // Remaining space that an online passenger can still book.
+        vehicleRemaining: onlineMotorcycleRemaining,
+        motorcycleRemaining: onlineMotorcycleRemaining,
         manualClosed: Boolean(manualClosure),
         passengerFull,
-        motorcycleFull: motorcycles >= motorcycleCapacity,
+        motorcycleFull: onlineMotorcycleRemaining <= 0,
         automaticallyFull: passengerFull,
         bookingClosed,
 

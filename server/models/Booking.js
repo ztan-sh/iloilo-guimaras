@@ -93,6 +93,10 @@ const passengerDetailsSchema = new mongoose.Schema(
 );
 
 
+function isOnlineBooking() {
+    return this.ticketSource !== "WALK_IN";
+}
+
 const bookingSchema = new mongoose.Schema(
     {
         // Links each booking to the authenticated passenger account.
@@ -182,14 +186,16 @@ const bookingSchema = new mongoose.Schema(
             trim: true
         },
 
+        // Online checkout collects age and gender. Terminal (walk-in) cash
+        // sales only record the passenger name, so these are optional there.
         passengerAge: {
             type: Number,
-            required: true
+            required: isOnlineBooking
         },
 
         passengerGender: {
             type: String,
-            required: true
+            required: isOnlineBooking
         },
 
         passengers: {
@@ -367,10 +373,36 @@ const bookingSchema = new mongoose.Schema(
         // PAYMENT PROOF
         // =========================
 
+        // Walk-in tickets are paid in cash at the terminal and have no receipt upload.
         paymentProof: {
             type: paymentProofSchema,
-            required: true
-        }
+            required: isOnlineBooking
+        },
+
+
+        // =========================
+        // SALE SOURCE / TERMINAL DETAILS
+        // =========================
+        //
+        // These fields were already written by the online checkout and the
+        // staff walk-in sale, but were missing from the schema, so Mongoose
+        // silently dropped them.
+
+        ticketSource: {
+            type: String,
+            enum: ["ONLINE", "WALK_IN"],
+            default: "ONLINE"
+        },
+
+        motorcycleType: { type: String, default: "", trim: true },
+        motorcycleModel: { type: String, default: "", trim: true, maxlength: 100 },
+        arrivalTime: { type: String, default: "" },
+        accompanyingPassengers: { type: [String], default: [] },
+        contactNumber: { type: String, default: "", trim: true, maxlength: 30 },
+        paidAt: { type: Date, default: null },
+        recordedBy: { type: String, default: "" },
+        recordedByName: { type: String, default: "", trim: true },
+        boardedByName: { type: String, default: "", trim: true }
     },
 
 

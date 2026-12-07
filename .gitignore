@@ -8,6 +8,10 @@ node_modules/
 # Build files
 dist/
 
+# Customer uploads (payment receipts). These are personal data and must
+# never be committed. New receipts are stored in MongoDB GridFS.
+server/uploads/
+
 # Logs
 *.log
 

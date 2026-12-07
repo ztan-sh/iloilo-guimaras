@@ -166,8 +166,9 @@ test("online checkout is refused when the departure is closed", async t => {
 });
 
 test("online checkout is refused when the seats or motorcycle space would be exceeded", async t => {
+    const sameDeparture = { vesselName: "MV Halili", date: "2026-12-20", time: "09:30", origin: "Iloilo", destination: "Guimaras" };
     const existing = [
-        { vesselName: "MV Halili", time: "09:30", passengers: 4, vehicleType: "Motorcycle" }
+        { ...sameDeparture, passengers: 4, vehicleType: "Motorcycle" }
     ];
     t.mock.method(Booking, "find", () => bookingsQuery(existing));
     t.mock.method(FerryClosure, "findOne", () => ({ lean: async () => null }));
@@ -213,4 +214,45 @@ test("online checkout rejects passenger counts outside 1 to 10 before reserving 
         if (passengers !== 0) assert.match(res.body.message, /between 1 and 10/);
     }
     assert.equal(reserve.mock.callCount(), 0);
+});
+
+test("capacity is counted per departure, not per vessel per day", async t => {
+    const later = { vesselName: "MV Halili", date: "2026-12-20", time: "11:30", origin: "Iloilo", destination: "Guimaras" };
+    const returnTrip = { vesselName: "MV Halili", date: "2026-12-20", time: "09:30", origin: "Guimaras", destination: "Iloilo" };
+    t.mock.method(Booking, "find", () => bookingsQuery([
+        { ...later, passengers: 5, vehicleType: "Motorcycle" },
+        { ...returnTrip, passengers: 5, vehicleType: "Motorcycle" }
+    ]));
+    t.mock.method(FerryClosure, "findOne", () => ({ lean: async () => null }));
+    assert.equal(await checkOnlineAvailability({ schedule: trip, passengerCount: 5, motorcycle: true }), "");
+});
+
+test("passenger-only bookings do not use motorcycle space", async t => {
+    const sameDeparture = { vesselName: "MV Halili", date: "2026-12-20", time: "09:30", origin: "Iloilo", destination: "Guimaras" };
+    t.mock.method(Booking, "find", () => bookingsQuery([{ ...sameDeparture, passengers: 1, vehicleType: "No Motorcycle" }]));
+    t.mock.method(FerryClosure, "findOne", () => ({ lean: async () => null }));
+    assert.equal(await checkOnlineAvailability({ schedule: trip, passengerCount: 1, motorcycle: true }), "");
+});
+
+test("motorcycle space reserved for walk-in sales is not sold online", async t => {
+    const reservedTrip = { ...trip, motorcycleCapacity: 3, walkInMotorcycleCapacity: 1 };
+    const sameDeparture = { vesselName: "MV Halili", date: "2026-12-20", time: "09:30", origin: "Iloilo", destination: "Guimaras" };
+    t.mock.method(Booking, "find", () => bookingsQuery([
+        { ...sameDeparture, passengers: 1, vehicleType: "Motorcycle" },
+        { ...sameDeparture, passengers: 1, vehicleType: "Motorcycle" }
+    ]));
+    t.mock.method(FerryClosure, "findOne", () => ({ lean: async () => null }));
+    assert.match(await checkOnlineAvailability({ schedule: reservedTrip, passengerCount: 1, motorcycle: true }), /Motorcycle space/);
+});
+
+test("walk-in cash tickets save without age, gender or a receipt, but online bookings still need them", async () => {
+    const base = {
+        bookingReference: "GG-W-TEST", origin: "Iloilo", destination: "Guimaras", date: "2026-12-20", time: "09:30",
+        passengerName: "Alex", passengers: 1, vehicleType: "No Motorcycle", passengerFare: 40, motorcycleFare: 0, ppaFee: 65, requiredAmount: 105
+    };
+    const walkIn = new Booking({ ...base, ticketSource: "WALK_IN", recordedBy: "staff-1", paymentMethod: "Cash" });
+    await walkIn.validate();
+    assert.equal(walkIn.ticketSource, "WALK_IN");
+    assert.equal(walkIn.recordedBy, "staff-1");
+    await assert.rejects(new Booking({ ...base }).validate(), /passengerAge|passengerGender|paymentProof/);
 });

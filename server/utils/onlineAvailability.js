@@ -20,7 +20,8 @@ const checkOnlineAvailability = async ({ schedule, passengerCount, motorcycle, s
             ? `Only ${capacity.passengerRemaining} passenger seat${capacity.passengerRemaining === 1 ? "" : "s"} remain on this departure.`
             : "This departure is fully booked. Please choose another trip.";
     }
-    if (motorcycle && capacity.motorcycles + 1 > capacity.motorcycleCapacity) {
+    // Motorcycle space reserved for walk-in (terminal) sales is not available online.
+    if (motorcycle && capacity.motorcycleRemaining < 1) {
         return "Motorcycle space on this departure is fully booked. Please choose another trip.";
     }
     return "";
