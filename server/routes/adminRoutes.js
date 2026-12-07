@@ -11,6 +11,7 @@ const adminAuth = require("../middleware/adminAuth");
 const { recordActivity } = require("../utils/activityAudit");
 const { getAllRequests, getRequestPhoto, decideRequest } = require("../controllers/discountController");
 const { getAdminActivity } = require("../controllers/activityAuditController");
+const { isEmailConfigured, sendAdminPasswordResetEmail, sendAdminPasswordChangedEmail } = require("../services/emailService");
 const Notification = require("../models/Notification");
 const User = require("../models/User");
 const {
@@ -26,6 +27,8 @@ const {
 const router = express.Router();
 const adminRegisterLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 5, message: "Too many admin registration attempts. Please try again later." });
 const adminLoginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 8, message: "Too many admin sign-in attempts. Please try again later." });
+const adminResetRequestLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 5, message: "Too many password reset requests. Please try again later." });
+const adminResetConfirmLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10, message: "Too many password reset attempts. Please try again later." });
 const provisionAdminLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 10, message: "Too many administrator accounts created. Try again later." });
 router.post("/logout", (req, res) => {
     if (readCookie(req, "ggo_admin_session") && !assertCookieMutationOrigin(req)) return res.status(403).json({ message: "Request origin could not be verified." });
@@ -280,6 +283,122 @@ router.post("/register", adminRegisterLimiter, async (req, res) => {
 // ADMIN LOGIN
 // =========================================================
 
+// =========================================================
+// ADMIN FORGOT PASSWORD
+// =========================================================
+//
+// 1. POST /password-reset/request { email }
+//    Emails a one-time link (valid 30 minutes) through the configured
+//    sender: the connected Gmail OAuth2 mailbox, or Resend as a fallback.
+//    The response is the same whether or not the email belongs to an admin.
+// 2. POST /password-reset/confirm { token, newPassword, confirmPassword }
+//    Sets the new password, invalidates the link and signs the
+//    administrator out on every device.
+
+const ADMIN_RESET_TTL_MS = 30 * 60 * 1000;
+const RESET_TOKEN_PATTERN = /^[a-f0-9]{64}$/i;
+const hashResetToken = token => crypto.createHash("sha256").update(token).digest("hex");
+const isStrongAdminPassword = password => typeof password === "string" && password.length >= 12 && password.length <= 128 &&
+    /[a-z]/.test(password) && /[A-Z]/.test(password) && /\d/.test(password) && /[^A-Za-z0-9]/.test(password);
+const adminClientUrl = () => (
+    process.env.CLIENT_URL ||
+    (process.env.NODE_ENV === "production" ? "https://iloilo-guimaras.vercel.app" : "http://localhost:5173")
+).replace(/\/+$/, "");
+const genericResetMessage = "If that email belongs to an administrator account, a reset link will arrive shortly. The link expires in 30 minutes.";
+
+router.post("/password-reset/request", adminResetRequestLimiter, async (req, res) => {
+    try {
+        const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+            return res.status(400).json({ success: false, message: "Enter a valid email address." });
+        }
+
+        const clientUrl = adminClientUrl();
+        const devLinkEnabled = process.env.ENABLE_DEV_PASSWORD_RESET_LINK === "true" &&
+            process.env.NODE_ENV !== "production" &&
+            /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(clientUrl);
+        const emailConfigured = await isEmailConfigured();
+        if (!emailConfigured && !devLinkEnabled) {
+            return res.status(503).json({
+                success: false,
+                message: "Password reset email is not set up yet. Ask another administrator for help."
+            });
+        }
+
+        const admin = await Admin.findOne({ email });
+        if (admin) {
+            const resetToken = crypto.randomBytes(32).toString("hex");
+            await Admin.updateOne(
+                { _id: admin._id },
+                { $set: { passwordResetTokenHash: hashResetToken(resetToken), passwordResetExpiresAt: new Date(Date.now() + ADMIN_RESET_TTL_MS) } }
+            );
+            const resetUrl = `${clientUrl}/admin/reset-password?token=${encodeURIComponent(resetToken)}`;
+            await recordActivity({ req, actorRole: "admin", actorId: admin._id, actorName: admin.fullName, actorEmail: admin.email,
+                action: "Admin password reset requested", summary: `Password reset link requested for ${admin.email}`, entityType: "admin account", entityId: admin._id, subject: admin.email });
+
+            if (devLinkEnabled && !emailConfigured) {
+                return res.status(200).json({ success: true, message: "A local password reset link is ready.", devResetUrl: resetUrl });
+            }
+            // Send in the background so the response time does not reveal
+            // whether the email belongs to an administrator.
+            sendAdminPasswordResetEmail({ to: admin.email, adminName: admin.fullName, resetUrl })
+                .then(result => { if (!result?.sent) console.error("Admin password reset email was not sent:", result?.reason); })
+                .catch(error => console.error("Admin password reset email error:", error.message));
+        }
+
+        return res.status(200).json({ success: true, message: genericResetMessage });
+    } catch (error) {
+        console.error("Admin password reset request error:", error);
+        return res.status(500).json({ success: false, message: "Unable to process the reset request right now. Please try again." });
+    }
+});
+
+router.post("/password-reset/confirm", adminResetConfirmLimiter, async (req, res) => {
+    try {
+        const { token, newPassword, confirmPassword } = req.body || {};
+        const invalidLink = "This reset link is invalid or has expired. Request a new one.";
+        if (typeof token !== "string" || !RESET_TOKEN_PATTERN.test(token)) {
+            return res.status(400).json({ success: false, message: invalidLink });
+        }
+        if (!isStrongAdminPassword(newPassword)) {
+            return res.status(400).json({ success: false, message: "Password must have at least 12 characters and include uppercase, lowercase, number, and symbol characters." });
+        }
+        if (newPassword !== confirmPassword) {
+            return res.status(400).json({ success: false, message: "Passwords do not match." });
+        }
+
+        const tokenHash = hashResetToken(token);
+        const admin = await Admin.findOne({ passwordResetTokenHash: tokenHash, passwordResetExpiresAt: { $gt: new Date() } }).select("+password");
+        if (!admin) return res.status(400).json({ success: false, message: invalidLink });
+        if (await bcrypt.compare(newPassword, admin.password)) {
+            return res.status(400).json({ success: false, message: "Choose a password different from your current password." });
+        }
+
+        // Re-check the link in the same write so it can only be used once.
+        const updated = await Admin.findOneAndUpdate(
+            { _id: admin._id, passwordResetTokenHash: tokenHash, passwordResetExpiresAt: { $gt: new Date() } },
+            {
+                $set: { password: await bcrypt.hash(newPassword, 12) },
+                $unset: { passwordResetTokenHash: 1, passwordResetExpiresAt: 1 },
+                // Sign out every existing admin session.
+                $inc: { tokenVersion: 1 }
+            },
+            { new: true }
+        );
+        if (!updated) return res.status(400).json({ success: false, message: invalidLink });
+
+        await recordActivity({ req, actorRole: "admin", actorId: updated._id, actorName: updated.fullName, actorEmail: updated.email,
+            action: "Admin password reset", summary: `${updated.fullName} reset their password with an email link`, entityType: "admin account", entityId: updated._id, subject: updated.email });
+        sendAdminPasswordChangedEmail({ to: updated.email, adminName: updated.fullName })
+            .catch(error => console.error("Admin password changed email error:", error.message));
+
+        return res.status(200).json({ success: true, message: "Your password has been changed. Sign in with your new password." });
+    } catch (error) {
+        console.error("Admin password reset confirm error:", error);
+        return res.status(500).json({ success: false, message: "Unable to reset the password right now. Please try again." });
+    }
+});
+
 router.post("/login", adminLoginLimiter, async (req, res) => {
 
     try {
@@ -368,7 +487,10 @@ router.post("/login", adminLoginLimiter, async (req, res) => {
                         admin.fullName,
 
                     role:
-                        "ADMIN"
+                        "ADMIN",
+
+                    tv:
+                        admin.tokenVersion || 0
                 },
 
                 process.env.JWT_SECRET,

@@ -49,4 +49,28 @@ const assertCookieMutationOrigin = req => {
     return Boolean(origin && allowed.has(origin));
 };
 
-module.exports = { cookieNames, isNativeClient, issueSession, clearSession, readCookie, assertCookieMutationOrigin };
+// Passenger tokens issued before roles were added carry no role claim.
+const PASSENGER_ROLE = "PASSENGER";
+const isPassengerClaims = decoded => Boolean(decoded && decoded.userId && (!decoded.role || decoded.role === PASSENGER_ROLE));
+
+// Tokens issued before session versions were added carry no "tv" claim and
+// count as version 0, so existing sign-ins keep working until the account's
+// version is increased (for example by a password change).
+//
+// When a passenger changes their password, the device that made the change is
+// remembered by a hash of its token, so that device stays signed in (older app
+// versions keep using the token they already have) while every other device
+// is signed out.
+const hashSessionToken = token => require("crypto").createHash("sha256").update(String(token || "")).digest("hex");
+const isCurrentSession = (account, decoded, rawToken) => {
+    const tokenVersion = Number(decoded?.tv || 0);
+    if (Number(account?.tokenVersion || 0) === tokenVersion) return true;
+    return Boolean(
+        rawToken &&
+        account?.trustedSessionHash &&
+        account.trustedSessionHash === hashSessionToken(rawToken) &&
+        Number(account.trustedSessionTv || 0) === tokenVersion
+    );
+};
+
+module.exports = { PASSENGER_ROLE, isPassengerClaims, isCurrentSession, hashSessionToken, cookieNames, isNativeClient, issueSession, clearSession, readCookie, assertCookieMutationOrigin };

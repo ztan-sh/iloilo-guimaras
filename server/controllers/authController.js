@@ -4,7 +4,7 @@ const crypto = require("crypto");
 const User = require("../models/User");
 const DiscountRequest = require("../models/DiscountRequest");
 const { sendPasswordResetEmail, isEmailConfigured } = require("../services/emailService");
-const { issueSession } = require("../utils/authSession");
+const { issueSession, PASSENGER_ROLE, hashSessionToken } = require("../utils/authSession");
 
 // ========================================
 // CREATE TOKEN
@@ -14,7 +14,9 @@ const createToken = (user) => {
     return jwt.sign(
         {
             userId: user._id.toString(),
-            email: user.email
+            email: user.email,
+            role: PASSENGER_ROLE,
+            tv: user.tokenVersion || 0
         },
         process.env.JWT_SECRET,
         {
@@ -144,8 +146,10 @@ const resetPassword = async (req, res) => {
                 passwordResetExpiresAt: { $gt: new Date() }
             },
             {
-                $set: { password: hashedPassword },
-                $unset: { passwordResetTokenHash: 1, passwordResetExpiresAt: 1 }
+                // Sign out every existing session after a password reset.
+                $set: { password: hashedPassword, trustedSessionHash: "" },
+                $unset: { passwordResetTokenHash: 1, passwordResetExpiresAt: 1 },
+                $inc: { tokenVersion: 1 }
             },
             { new: true }
         );
@@ -849,6 +853,12 @@ const changePassword = async (req, res) => {
         // SAVE NEW PASSWORD TO MONGODB
         user.password =
             hashedPassword;
+        // Sign out every other device. This device stays signed in: browsers
+        // receive a fresh cookie below, and the mobile app keeps its current
+        // token, which is remembered as the trusted session.
+        user.tokenVersion = (user.tokenVersion || 0) + 1;
+        user.trustedSessionHash = hashSessionToken(req.authToken);
+        user.trustedSessionTv = Number(req.user?.tv || 0);
 
         await user.save();
 

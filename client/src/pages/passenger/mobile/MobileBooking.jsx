@@ -6,6 +6,7 @@ import { accountPerson, bookingIssue, bookingWindowIssue, canIssueTicket, compre
 import { DEFAULT_PRICES, VESSELS, discountCategory, operationsStore, passengerIdentity, personIssue } from '../../../components/operations/operationsStore';
 import { formatTime, matchesTrip, timeToMinutes } from '../../Staff/staffUtils';
 import { createId } from '../../../utils/createId.js';
+import { usePullToRefresh } from './usePullToRefresh';
 
 function VesselCard({ vessel, available, treatment, stackOrder, onSelect }) {
     const name = vessel;
@@ -38,6 +39,7 @@ export function ClientDashboard() {
     const [fareListError, setFareListError] = useState('');
 
     const openFareList = () => setFareListOpen(true);
+    const pullToRefresh = usePullToRefresh(c.refreshApp);
 
     useEffect(() => {
         if (!fareListOpen) return undefined;
@@ -118,7 +120,18 @@ export function ClientDashboard() {
     }, [profilePhoto]);
 
     return (
-        <main className="ggo-page ggo-has-nav ggo-dashboard">
+        <main ref={pullToRefresh.ref} className="ggo-page ggo-has-nav ggo-dashboard">
+            {(pullToRefresh.pull > 0 || pullToRefresh.refreshing) && (
+                <div
+                    className={`ggo-pull-refresh${pullToRefresh.refreshing ? ' refreshing' : ''}`}
+                    style={{ height: pullToRefresh.refreshing ? 44 : pullToRefresh.pull }}
+                    role="status"
+                    aria-live="polite"
+                >
+                    <span className="ggo-pull-refresh-spinner" aria-hidden="true" style={{ transform: `rotate(${pullToRefresh.pull * 4}deg)` }} />
+                    <span>{pullToRefresh.refreshing ? 'Refreshing…' : pullToRefresh.ready ? 'Release to refresh' : 'Pull down to refresh'}</span>
+                </div>
+            )}
             <header className="ggo-header ggo-dashboard-header">
                 <div className="ggo-dashboard-toolbar">
                     <Link
@@ -159,9 +172,6 @@ export function ClientDashboard() {
                     </button>
                     <button type="button" className="ggo-fare-list-trigger" onClick={openFareList}>
                         Fare Pricing List
-                    </button>
-                    <button type="button" className="ggo-fare-list-trigger" onClick={c.refreshApp} disabled={c.loading} aria-label="Refresh app data">
-                        {c.loading ? 'Refreshing…' : 'Refresh'}
                     </button>
                 </div>
             </header>

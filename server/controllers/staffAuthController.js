@@ -16,7 +16,8 @@ const createStaffToken = (staff) => {
             staffId: staff._id.toString(),
             name: staff.name,
             email: staff.email,
-            role: "staff"
+            role: "staff",
+            tv: staff.tokenVersion || 0
         },
         process.env.JWT_SECRET,
         {

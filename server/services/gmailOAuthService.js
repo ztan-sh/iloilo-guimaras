@@ -137,6 +137,20 @@ const exchangeCodeAndConnect = async (code, state) => {
     return env.senderEmail;
 };
 
+// Fallback: a refresh token supplied directly in the environment, for example
+// one generated with the Google OAuth 2.0 Playground using this project's own
+// client ID and secret. Only the client ID, client secret and sender email are
+// needed in this mode. A mailbox connected through the admin flow (stored
+// encrypted in MongoDB) takes priority when both exist.
+const getEnvironmentRefreshConfig = () => {
+    const refreshToken = String(process.env.GMAIL_REFRESH_TOKEN || "").trim();
+    const clientId = process.env.GMAIL_OAUTH_CLIENT_ID;
+    const clientSecret = process.env.GMAIL_OAUTH_CLIENT_SECRET;
+    const senderEmail = process.env.GMAIL_SENDER_EMAIL?.trim().toLowerCase();
+    if (!refreshToken || !clientId || !clientSecret || !senderEmail) return null;
+    return { refreshToken, env: { clientId, clientSecret, senderEmail } };
+};
+
 const getConnectedConfig = async () => {
     const env = validateOAuthEnvironment();
     const config = await EmailProviderConfig.findOne({ provider: "gmail-oauth" })
@@ -145,13 +159,16 @@ const getConnectedConfig = async () => {
     return { config, env };
 };
 
-const isConfigured = async () => {
+const getDatabaseConfig = async () => {
     try {
-        return Boolean(await getConnectedConfig());
+        return await getConnectedConfig();
     } catch {
-        return false;
+        return null;
     }
 };
+
+const isConfigured = async () =>
+    Boolean(await getDatabaseConfig()) || Boolean(getEnvironmentRefreshConfig());
 
 const getStatus = async () => {
     const env = requiredOAuthEnvironment();
@@ -162,10 +179,12 @@ const getStatus = async () => {
     } catch {
         configured = false;
     }
-    const connected = await isConfigured();
+    const databaseConnected = Boolean(await getDatabaseConfig());
+    const environmentToken = Boolean(getEnvironmentRefreshConfig());
     return {
-        configured,
-        connected,
+        configured: configured || environmentToken,
+        connected: databaseConnected || environmentToken,
+        source: databaseConnected ? "connected-mailbox" : environmentToken ? "GMAIL_REFRESH_TOKEN" : null,
         senderEmail: env.senderEmail || null
     };
 };
@@ -192,15 +211,18 @@ const getAccessToken = async (env, refreshToken) => {
 const encodeHeader = (value) => `=?UTF-8?B?${Buffer.from(String(value), "utf8").toString("base64")}?=`;
 
 const sendEmail = async ({ to, subject, text, html }) => {
-    const connected = await getConnectedConfig();
-    if (!connected) {
+    const connected = await getDatabaseConfig();
+    const fromEnvironment = connected ? null : getEnvironmentRefreshConfig();
+    if (!connected && !fromEnvironment) {
         const error = new Error("Gmail sender is not connected.");
         error.code = "GMAIL_NOT_CONNECTED";
         throw error;
     }
 
-    const { config, env } = connected;
-    const refreshToken = decryptRefreshToken(config.encryptedRefreshToken, env.key);
+    const env = connected ? connected.env : fromEnvironment.env;
+    const refreshToken = connected
+        ? decryptRefreshToken(connected.config.encryptedRefreshToken, connected.env.key)
+        : fromEnvironment.refreshToken;
     const accessToken = await getAccessToken(env, refreshToken);
     const boundary = `gg-${crypto.randomBytes(12).toString("hex")}`;
     const safeTo = String(to || "").replace(/[\r\n]/g, "");

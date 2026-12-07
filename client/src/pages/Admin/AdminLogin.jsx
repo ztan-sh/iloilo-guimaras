@@ -2,7 +2,8 @@ import React, { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 import { useAdminFlow } from "./AdminPreview";
-import { AdminBrand, AdminButton, AdminField, AdminIcon, AdminNotice, useAdminMotion } from "../../components/admin/AdminUI";
+import { AdminButton, AdminField, AdminIcon, AdminNotice, useAdminMotion } from "../../components/admin/AdminUI";
+import { AdminSignInIntro } from "./AdminPasswordRecovery";
 import "../Staff/Staff.css";
 import "./AdminDesktop.css";
 
@@ -41,19 +42,7 @@ export default function AdminLogin() {
     };
 
     return <main className="staff-root staff-sign-in admin-desktop" ref={root}>
-        <section className="staff-introduction">
-            <Link className="staff-home-link" to={preview ? `${basePath}/login` : "/"} aria-label="GuimarasGo home"><AdminBrand large /></Link>
-            <div className="staff-intro-copy">
-                <h1>A clearer view of<br />every crossing.</h1>
-                <p>Manage schedules, paid tickets and capacity across the Iloilo–Guimaras route.</p>
-                <div className="staff-route-illustration">
-                    <div className="staff-route-terminals"><div><span>DEPARTURE</span><strong>Iloilo</strong></div><div><span>DESTINATION</span><strong>Guimaras</strong></div></div>
-                    <div className="staff-route-art"><img src="/images/admin/3447e.svg" alt="Ferry route between Iloilo and Guimaras" /></div>
-                    <small>Passengers &amp; motorcycles only</small>
-                </div>
-            </div>
-            <p className="staff-intro-footer">Iloilo–Guimaras terminal operations</p>
-        </section>
+        <AdminSignInIntro homePath={preview ? `${basePath}/login` : "/"} />
         <section className="staff-sign-in-form" aria-labelledby="admin-welcome">
             <form onSubmit={handleSubmit}>
                 <span className="staff-eyebrow staff-eyebrow-accent">Admin access</span>
@@ -64,6 +53,7 @@ export default function AdminLogin() {
                 <AdminField label="Password" icon="password" type={showPassword ? "text" : "password"} value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" autoComplete="current-password" required disabled={loading}>
                     <button type="button" className="staff-password-toggle" aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}><AdminIcon name="eye" /></button>
                 </AdminField>
+                {!preview && <Link className="admin-auth-link admin-forgot-link" to={`${basePath}/forgot-password`}>Forgot password?</Link>}
                 <AdminButton type="submit" disabled={loading}>{loading ? "Signing in…" : "Sign in as Admin"}</AdminButton>
                 <small>{preview ? "Sample account. Sign in to explore the design." : "Use your assigned administrator account."}</small>
             </form>

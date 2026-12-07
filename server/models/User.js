@@ -27,6 +27,13 @@ const userSchema = new mongoose.Schema(
         category: { type: String, enum: ["Regular", "Student", "PWD"], default: "Regular" },
         discountIdPhoto: { type: String, default: "" },
 
+        // Incremented to sign out every existing session for this account
+        // (password change/reset, or a password set by an administrator).
+        tokenVersion: { type: Number, default: 0 },
+        // The device that last changed the password keeps its session.
+        trustedSessionHash: { type: String, default: "" },
+        trustedSessionTv: { type: Number, default: 0 },
+
         password: {
             type: String,
             required: true

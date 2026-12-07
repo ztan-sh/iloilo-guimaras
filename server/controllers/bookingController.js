@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Booking = require("../models/Booking");
 const FerrySchedule = require("../models/FerrySchedule");
 const FerryClosure = require("../models/FerryClosure");
@@ -1305,17 +1306,17 @@ const getBookingCapacity = async (req, res) => {
 // =========================================================
 
 const verifyPayment = async (req, res) => {
-
     try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+            return res.status(400).json({ success: false, message: "Invalid booking ID." });
+        }
 
-        const booking =
+        const current =
             await Booking.findById(
                 req.params.id
             );
 
-
-        if (!booking) {
-
+        if (!current) {
             return res.status(404).json({
                 success: false,
                 message:
@@ -1323,52 +1324,69 @@ const verifyPayment = async (req, res) => {
             });
         }
 
-
         // =================================================
         // PREVENT DUPLICATE PROCESSING
         // =================================================
 
         if (
-            booking.paymentStatus !==
+            current.paymentStatus !==
             "PENDING VERIFICATION"
         ) {
-
             return res.status(400).json({
-
                 success:
                     false,
-
                 message:
-                    `This payment has already been ${booking.paymentStatus.toLowerCase()}.`
-
+                    `This payment has already been ${current.paymentStatus.toLowerCase()}.`
             });
         }
 
+        // A cancelled booking must never be turned back into a confirmed ticket.
+        if (current.status === "CANCELLED") {
+            return res.status(409).json({
+                success: false,
+                message: "This booking was cancelled, so its payment cannot be verified."
+            });
+        }
 
-        // =================================================
-        // VERIFY PAYMENT
-        // =================================================
-
-        booking.paymentStatus =
-            "VERIFIED";
-
-        booking.status =
-            "CONFIRMED";
-
-        booking.totalPaid =
-            booking.requiredAmount;
-
-        if (!booking.queueNumber && booking.ferryId) {
+        let queueNumber = current.queueNumber;
+        if (!queueNumber && current.ferryId && mongoose.Types.ObjectId.isValid(current.ferryId)) {
             const schedule = await FerrySchedule.findOneAndUpdate(
-                { _id: booking.ferryId },
+                { _id: current.ferryId },
                 { $inc: { queueCounter: 1 } },
                 { new: true }
             );
-            if (schedule) booking.queueNumber = `MT-${schedule.queueCounter}`;
+            if (schedule) queueNumber = `MT-${schedule.queueCounter}`;
         }
 
+        // =================================================
+        // VERIFY PAYMENT (atomic)
+        // =================================================
+        // The conditions are re-checked in the same write, so two admins
+        // verifying at once, or a cancel that lands in between, cannot both win.
 
-        await booking.save();
+        const booking = await Booking.findOneAndUpdate(
+            {
+                _id: current._id,
+                paymentStatus: "PENDING VERIFICATION",
+                status: { $ne: "CANCELLED" }
+            },
+            {
+                $set: {
+                    paymentStatus: "VERIFIED",
+                    status: "CONFIRMED",
+                    totalPaid: current.requiredAmount,
+                    ...(queueNumber ? { queueNumber } : {})
+                }
+            },
+            { new: true, runValidators: true }
+        );
+
+        if (!booking) {
+            return res.status(409).json({
+                success: false,
+                message: "This booking was updated by someone else. Refresh and try again."
+            });
+        }
 
         req.auditLogged = true;
         const admin = req.admin || {};
@@ -1433,28 +1451,24 @@ const verifyPayment = async (req, res) => {
 // =========================================================
 
 const rejectPayment = async (req, res) => {
-
     try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+            return res.status(400).json({ success: false, message: "Invalid booking ID." });
+        }
 
-        const booking =
+        const current =
             await Booking.findById(
                 req.params.id
             );
 
-
-        if (!booking) {
-
+        if (!current) {
             return res.status(404).json({
-
                 success:
                     false,
-
                 message:
                     "Booking not found."
-
             });
         }
-
 
         const reason = String(req.body?.reason || "").trim();
         if (!reason || reason.length > 1000) {
@@ -1466,39 +1480,40 @@ const rejectPayment = async (req, res) => {
         // =================================================
 
         if (
-            booking.paymentStatus !==
+            current.paymentStatus !==
             "PENDING VERIFICATION"
         ) {
-
             return res.status(400).json({
-
                 success:
                     false,
-
                 message:
-                    `This payment has already been ${booking.paymentStatus.toLowerCase()}.`
-
+                    `This payment has already been ${current.paymentStatus.toLowerCase()}.`
             });
         }
 
-
         // =================================================
-        // REJECT PAYMENT
+        // REJECT PAYMENT (atomic)
         // =================================================
 
-        booking.paymentStatus =
-            "REJECTED";
+        const booking = await Booking.findOneAndUpdate(
+            { _id: current._id, paymentStatus: "PENDING VERIFICATION" },
+            {
+                $set: {
+                    paymentStatus: "REJECTED",
+                    status: "CANCELLED",
+                    totalPaid: null,
+                    rejectionReason: reason
+                }
+            },
+            { new: true, runValidators: true }
+        );
 
-        booking.status =
-            "CANCELLED";
-
-        booking.totalPaid =
-            null;
-
-        booking.rejectionReason = reason;
-
-
-        await booking.save();
+        if (!booking) {
+            return res.status(409).json({
+                success: false,
+                message: "This booking was updated by someone else. Refresh and try again."
+            });
+        }
 
         req.auditLogged = true;
         const admin = req.admin || {};

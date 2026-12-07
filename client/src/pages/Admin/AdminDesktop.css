@@ -632,3 +632,9 @@
     .admin-desktop .staff-actions { flex-direction: column; gap: 10px; }
     .admin-desktop .staff-actions > * { width: 100%; }
 }
+
+/* Admin forgot-password / reset-password links */
+.admin-desktop .admin-auth-link { align-self:flex-start; color:var(--staff-accent-text); font-weight:600; text-decoration:underline; text-underline-offset:3px; }
+.admin-desktop .admin-auth-link:hover { text-decoration-thickness:2px; }
+.admin-desktop .admin-auth-link:focus-visible { outline:2px solid var(--staff-accent-text); outline-offset:3px; border-radius:4px; }
+.admin-desktop .admin-forgot-link { align-self:flex-end; margin-top:-12px; font-size:14px; }

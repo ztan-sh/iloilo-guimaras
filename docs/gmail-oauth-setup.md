@@ -38,6 +38,28 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 
 Use the first output for `GMAIL_OAUTH_STATE_SECRET` and the second output for `GMAIL_TOKEN_ENCRYPTION_KEY`. Keep the encryption key permanently; losing it means the server cannot decrypt its saved Gmail refresh token, and you will need to reconnect the mailbox.
 
+## Option A (simplest): refresh token in an environment variable
+
+If you created a refresh token in the Google OAuth 2.0 Playground, put it in `GMAIL_REFRESH_TOKEN`. In this mode only these four variables are needed:
+
+```env
+GMAIL_OAUTH_CLIENT_ID=your-client-id-from-google
+GMAIL_OAUTH_CLIENT_SECRET=your-client-secret-from-google
+GMAIL_SENDER_EMAIL=guimarasgo2026@gmail.com
+GMAIL_REFRESH_TOKEN=the-refresh-token-from-the-playground
+```
+
+Requirements for the Playground token:
+
+- In the Playground settings (gear icon), tick **Use your own OAuth credentials** and enter the same client ID and secret as above. A token made with the Playground's default credentials will not work with your client.
+- Add `https://developers.google.com/oauthplayground` as an Authorized redirect URI on that OAuth client.
+- Authorize the scope `https://www.googleapis.com/auth/gmail.send` while signed in as the `GMAIL_SENDER_EMAIL` account.
+- While the consent screen is in **Testing**, Google expires the token after about 7 days. Publish the consent screen to production for a long-lived token.
+
+A mailbox connected with Option B below takes priority if both exist. `GET /api/admin/email/gmail/status` reports which one is in use in its `source` field.
+
+## Option B: connect the mailbox from the admin account
+
 ## Connect the mailbox
 
 After saving the Render settings and letting the API redeploy:
@@ -69,3 +91,12 @@ After saving the Render settings and letting the API redeploy:
 The reset link itself is built using `CLIENT_URL`, so it opens the hosted Vercel reset-password page on mobile. Gmail OAuth changes only the server-side mail delivery; it does not require putting OAuth credentials in the APK. Current Resend settings continue to work as a fallback when Gmail has not been connected.
 
 Google OAuth apps in Testing can have short-lived refresh tokens for Gmail scopes. Before relying on this for all passengers, complete the required Google consent-screen production setup and verification for the requested scope. Do not ask users for their Google passwords, and do not email a default or existing password; this flow sends only the existing one-time, expiring reset link.
+
+## Administrator password reset
+
+The admin sign-in page has a **Forgot password?** link (`/admin/forgot-password`). It uses the same sender as passenger resets: the connected Gmail mailbox through OAuth2, or Resend when Gmail is not connected. No extra environment variables are needed beyond the ones above.
+
+- The emailed link opens `CLIENT_URL/admin/reset-password` and expires after 30 minutes. It works once, and only a SHA-256 hash of it is stored.
+- A successful reset signs that administrator out on every device and sends a "your password was changed" email.
+- The response is identical for unknown emails, so the page cannot be used to discover administrator addresses.
+- If no sender is connected yet, the page tells the administrator to ask another administrator for help. Connect Gmail (above) while you still have a working admin login.

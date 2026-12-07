@@ -1460,3 +1460,9 @@
     }
 }
 
+/* Swipe-down refresh on the passenger dashboard (replaces the Refresh button). */
+.ggo-pull-refresh { flex:none; display:flex; align-items:center; justify-content:center; gap:8px; overflow:hidden; color:var(--ggo-card-muted,#687b7d); font:500 13px/16px 'Geist Variable',Arial,sans-serif; transition:height .18s ease; }
+.ggo-pull-refresh-spinner { width:16px; height:16px; border-radius:50%; border:2px solid currentColor; border-top-color:transparent; }
+.ggo-pull-refresh.refreshing .ggo-pull-refresh-spinner { animation:ggo-pull-spin .8s linear infinite; }
+@keyframes ggo-pull-spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ggo-pull-refresh { transition:none; } .ggo-pull-refresh.refreshing .ggo-pull-refresh-spinner { animation-duration:2s; } }

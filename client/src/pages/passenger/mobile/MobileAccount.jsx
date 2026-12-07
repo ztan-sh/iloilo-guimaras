@@ -275,15 +275,6 @@ export function ClientProfile() {
                     />
                 </div>
 
-                <Row
-                    icon="language"
-                    label="Language"
-                    to={c.href('language')}
-                >
-                    <small>{c.language}</small>
-                    <Icon name="chevron" />
-                </Row>
-
                 <div className="ggo-row">
                     <Icon name="moon" />
                     <span>Dark mode</span>

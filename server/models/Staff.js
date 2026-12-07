@@ -17,6 +17,10 @@ const staffSchema = new mongoose.Schema(
             trim: true,
         },
 
+        // Incremented to sign out every existing session for this account
+        // (password change/reset, or a password set by an administrator).
+        tokenVersion: { type: Number, default: 0 },
+
         password: {
             type: String,
             required: true,
@@ -50,6 +54,11 @@ staffSchema.pre("save", async function () {
     // do not hash it again.
     if (!this.isModified("password")) {
         return;
+    }
+
+    // A changed password signs the staff member out on every device.
+    if (!this.isNew) {
+        this.tokenVersion = (this.tokenVersion || 0) + 1;
     }
 
     // Generate salt

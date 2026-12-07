@@ -16,6 +16,10 @@ const adminSchema = new mongoose.Schema(
             trim: true
         },
 
+        // Incremented to sign out every existing session for this account
+        // (password change/reset, or a password set by an administrator).
+        tokenVersion: { type: Number, default: 0 },
+
         password: {
             type: String,
             required: true,
@@ -26,6 +30,17 @@ const adminSchema = new mongoose.Schema(
         role: {
             type: String,
             default: "ADMIN"
+        },
+
+        // One-time "forgot password" link. Only a SHA-256 hash is stored.
+        passwordResetTokenHash: {
+            type: String,
+            select: false
+        },
+
+        passwordResetExpiresAt: {
+            type: Date,
+            select: false
         }
     },
     {

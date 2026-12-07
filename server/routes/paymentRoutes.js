@@ -14,9 +14,15 @@ const DiscountRequest = require("../models/DiscountRequest");
 const User = require("../models/User");
 const protect = require("../middleware/authMiddleware");
 const createRateLimiter = require("../middleware/rateLimitMiddleware");
-const { readCookie } = require("../utils/authSession");
+const { readCookie, isPassengerClaims, isCurrentSession } = require("../utils/authSession");
+const Admin = require("../models/Admin");
+const { checkOnlineAvailability } = require("../utils/onlineAvailability");
 
 const router = express.Router();
+const MAX_ONLINE_PASSENGERS = 10;
+
+const bookingError = (status, message) => Object.assign(new Error(message), { bookingStatus: status });
+
 const displayVesselName = value => /^MV\s+Felipe\s+III$/i.test(String(value || "").trim()) ? "MV Felipe" : String(value || "").trim();
 
 // =========================================================
@@ -165,16 +171,20 @@ router.post(
     }
 );
 
-const authenticateProofReader = (req, res, next) => {
+const authenticateProofReader = async (req, res, next) => {
     try {
         const authHeader = req.headers.authorization || "";
         const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
         const token = bearerToken || readCookie(req, "ggo_admin_session") || readCookie(req, "ggo_user_session");
         if (!token) return res.status(401).json({ success: false, message: "Authentication required." });
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
         if (decoded.role === "ADMIN") {
+            const admin = decoded.id ? await Admin.findById(decoded.id).select("tokenVersion").lean() : null;
+            if (!admin || !isCurrentSession(admin, decoded)) return res.status(401).json({ success: false, message: "Invalid or expired authentication token." });
             req.proofReader = { role: "ADMIN", id: decoded.id || decoded.adminId || "" };
-        } else if (decoded.userId && !decoded.role) {
+        } else if (isPassengerClaims(decoded)) {
+            const user = await User.findById(decoded.userId).select("tokenVersion trustedSessionHash trustedSessionTv").lean();
+            if (!user || !isCurrentSession(user, decoded, token)) return res.status(401).json({ success: false, message: "Invalid or expired authentication token." });
             req.proofReader = { role: "USER", id: String(decoded.userId) };
         } else {
             return res.status(403).json({ success: false, message: "You are not allowed to view this payment receipt." });
@@ -422,7 +432,12 @@ router.post(
             }
 
             const configured = { ...DEFAULT_VESSEL_PRICES, ...(pricing || {}) };
-            const passengerCount = Math.max(1, Math.min(10, Number(passengers) || 1));
+            // The stored passenger count must be the same count that was priced.
+            // Previously the fare was clamped to 10 while the raw value was saved.
+            const passengerCount = Number(passengers);
+            if (!Number.isInteger(passengerCount) || passengerCount < 1 || passengerCount > MAX_ONLINE_PASSENGERS) {
+                return res.status(400).json({ success: false, message: `Choose between 1 and ${MAX_ONLINE_PASSENGERS} passengers.` });
+            }
             const bookingPassengers = Array.isArray(passengerDetails) && passengerDetails.length === passengerCount
                 ? passengerDetails
                 : passengerCount === 1
@@ -496,121 +511,148 @@ router.post(
                 });
             }
 
-            // Reserve the next passenger queue position for this exact departure.
-            // This makes the number available as soon as the booking is saved,
-            // while payment verification can still happen afterward.
-            const queuedSchedule = await FerrySchedule.findOneAndUpdate(
-                { _id: schedule._id, active: { $ne: false } },
-                { $inc: { queueCounter: 1 } },
-                { new: true }
-            );
-            if (!queuedSchedule) {
-                return res.status(409).json({ success: false, message: "This departure is no longer available. Choose another trip." });
-            }
-
             // =================================================
-            // CREATE BOOKING
+            // CREATE BOOKING (capacity + closure checked atomically)
             // =================================================
+            // The departure document is updated inside the transaction, so two
+            // concurrent checkouts for the same trip cannot both pass the
+            // capacity check (the second one retries on a write conflict).
 
-            const booking =
-                new Booking({
-
-                    // IMPORTANT: never trust a userId sent by the client.
-                    // The authenticated JWT is the source of ownership.
-                    userId: req.user.userId,
-
-                    bookingReference,
-
-                    queueNumber: `MT-${String(queuedSchedule.queueCounter).padStart(2, "0")}`,
-
-                    origin: req.body.origin,
-
-                    destination: req.body.destination,
-
-                    date: req.body.date,
-
-                    time: req.body.time,
-
-                    ferryId: String(schedule._id),
-
-                    ferryName: schedule.vesselName,
-
-                    vesselName: schedule.vesselName,
-
-                    departureTime: schedule.departureTime,
-
-                    arrivalTime: schedule.arrivalTime || "",
-
-                    passengerName,
-
-                    passengerAge,
-
-                    passengerGender,
-
-                    passengers,
-
-                    passengerDetails: req.body.passengerDetails,
-
-                    vehicleType,
-
-                    motorcycleType: vehicleType === "Motorcycle" ? motorcycleType || "standard" : "",
-
-                    plateNumber:
-                        plateNumber || "",
-
-                    passengerFare: req.body.passengerFare,
-
-                    motorcycleFare: req.body.motorcycleFare,
-
-                    stampFee: req.body.stampFee,
-
-                    ppaFee: req.body.ppaFee,
-
-                    regularFare: regularFare === true,
-
-                    discountAmount: req.body.discountAmount,
-
-                    requiredAmount: req.body.requiredAmount,
-
-                    totalPaid:
-                        null,
-
-                    paymentMethod,
-
-                    paymentStatus:
-                        "PENDING VERIFICATION",
-
-                    status:
-                        "PENDING PAYMENT VERIFICATION",
-
-                    paymentProof: {
-
-                        fileName:
-                            paymentProof.fileName,
-
-                        originalName:
-                            paymentProof.originalName,
-
-                        fileType:
-                            paymentProof.fileType,
-
-                        fileSize:
-                            paymentProof.fileSize,
-
-                        url:
-                            paymentProof.url,
-
-                        uploadedAt:
-                            new Date()
+            let savedBooking;
+            const session = await mongoose.startSession();
+            try {
+                await session.withTransaction(async () => {
+                    // Reserve the next passenger queue position for this exact departure.
+                    // This makes the number available as soon as the booking is saved,
+                    // while payment verification can still happen afterward.
+                    const queuedSchedule = await FerrySchedule.findOneAndUpdate(
+                        { _id: schedule._id, active: { $ne: false } },
+                        { $inc: { queueCounter: 1 } },
+                        { new: true, session }
+                    );
+                    if (!queuedSchedule) {
+                        throw bookingError(409, "This departure is no longer available. Choose another trip.");
                     }
+
+                    const availabilityIssue = await checkOnlineAvailability({
+                        schedule: queuedSchedule,
+                        passengerCount,
+                        motorcycle: vehicleType === "Motorcycle",
+                        session
+                    });
+                    if (availabilityIssue) throw bookingError(409, availabilityIssue);
+
+                    const booking =
+                        new Booking({
+
+                            // IMPORTANT: never trust a userId sent by the client.
+                            // The authenticated JWT is the source of ownership.
+                            userId: req.user.userId,
+
+                            bookingReference,
+
+                            queueNumber: `MT-${String(queuedSchedule.queueCounter).padStart(2, "0")}`,
+
+                            origin: req.body.origin,
+
+                            destination: req.body.destination,
+
+                            date: req.body.date,
+
+                            time: req.body.time,
+
+                            ferryId: String(schedule._id),
+
+                            ferryName: schedule.vesselName,
+
+                            vesselName: schedule.vesselName,
+
+                            departureTime: schedule.departureTime,
+
+                            arrivalTime: schedule.arrivalTime || "",
+
+                            passengerName,
+
+                            passengerAge,
+
+                            passengerGender,
+
+                            passengers: passengerCount,
+
+                            passengerDetails: req.body.passengerDetails,
+
+                            vehicleType,
+
+                            motorcycleType: vehicleType === "Motorcycle" ? motorcycleType || "standard" : "",
+
+                            plateNumber:
+                                plateNumber || "",
+
+                            passengerFare: req.body.passengerFare,
+
+                            motorcycleFare: req.body.motorcycleFare,
+
+                            stampFee: req.body.stampFee,
+
+                            ppaFee: req.body.ppaFee,
+
+                            regularFare: regularFare === true,
+
+                            discountAmount: req.body.discountAmount,
+
+                            requiredAmount: req.body.requiredAmount,
+
+                            totalPaid:
+                                null,
+
+                            paymentMethod,
+
+                            paymentStatus:
+                                "PENDING VERIFICATION",
+
+                            status:
+                                "PENDING PAYMENT VERIFICATION",
+
+                            paymentProof: {
+
+                                fileName:
+                                    paymentProof.fileName,
+
+                                originalName:
+                                    paymentProof.originalName,
+
+                                fileType:
+                                    paymentProof.fileType,
+
+                                fileSize:
+                                    paymentProof.fileSize,
+
+                                url:
+                                    paymentProof.url,
+
+                                uploadedAt:
+                                    new Date()
+                            }
+                        });
+
+                    // =================================================
+                    // SAVE TO MONGODB
+                    // =================================================
+
+                    savedBooking =
+                        await booking.save({ session });
                 });
-
-            // =================================================
-            // SAVE TO MONGODB
-            // =================================================
-
-            const savedBooking =
-                await booking.save();
+            } catch (transactionError) {
+                if (transactionError.bookingStatus) {
+                    return res.status(transactionError.bookingStatus).json({ success: false, message: transactionError.message });
+                }
+                if (transactionError.code === 11000) {
+                    return res.status(409).json({ success: false, message: "This booking reference already exists." });
+                }
+                throw transactionError;
+            } finally {
+                await session.endSession();
+            }
 
             console.log(
                 "Booking successfully saved:",
@@ -644,10 +686,7 @@ router.post(
                 success: false,
 
                 message:
-                    "Unable to save booking to MongoDB.",
-
-                error:
-                    error.message
+                    "Unable to save booking to MongoDB."
             });
         }
     }

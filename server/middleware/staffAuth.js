@@ -1,7 +1,7 @@
 const jwt = require("jsonwebtoken");
 const Staff = require("../models/Staff");
 const { attachMutationAudit } = require("../utils/activityAudit");
-const { readCookie, assertCookieMutationOrigin } = require("../utils/authSession");
+const { readCookie, assertCookieMutationOrigin, isCurrentSession } = require("../utils/authSession");
 
 
 // =========================================================
@@ -56,10 +56,10 @@ const staffAuth = async (req, res, next) => {
         let sessionFromCookie = !bearerToken && Boolean(cookieToken);
         let decoded;
         try {
-            decoded = jwt.verify(bearerToken || cookieToken, process.env.JWT_SECRET);
+            decoded = jwt.verify(bearerToken || cookieToken, process.env.JWT_SECRET, { algorithms: ["HS256"] });
         } catch (error) {
             if (!cookieToken || !bearerToken) throw error;
-            decoded = jwt.verify(cookieToken, process.env.JWT_SECRET);
+            decoded = jwt.verify(cookieToken, process.env.JWT_SECRET, { algorithms: ["HS256"] });
             sessionFromCookie = true;
         }
         if (sessionFromCookie && !assertCookieMutationOrigin(req)) {
@@ -94,12 +94,18 @@ const staffAuth = async (req, res, next) => {
         }
 
         const staff = decoded.staffId
-            ? await Staff.findById(decoded.staffId).select("isActive")
+            ? await Staff.findById(decoded.staffId).select("isActive tokenVersion")
             : null;
         if (!staff) {
             return res.status(401).json({
                 success: false,
                 message: "This staff account is no longer available. Please sign in again."
+            });
+        }
+        if (!isCurrentSession(staff, decoded)) {
+            return res.status(401).json({
+                success: false,
+                message: "Your staff session has ended. Please sign in again."
             });
         }
         if (!staff.isActive) {

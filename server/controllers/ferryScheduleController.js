@@ -1063,5 +1063,6 @@ module.exports = {
     createSchedulesBulk,
     updateSchedule,
     deleteSchedule,
-    resetSchedulesForDate
+    resetSchedulesForDate,
+    calculateScheduleCapacity
 };

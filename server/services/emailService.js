@@ -89,8 +89,46 @@ const sendPasswordResetEmail = async ({ to, passengerName, resetUrl }) => {
     });
 };
 
+const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+})[character]);
+
+const sendAdminPasswordResetEmail = async ({ to, adminName, resetUrl }) => {
+    const name = adminName || "Administrator";
+    const text = [
+        `Hello ${name},`, "",
+        "We received a request to reset the password for your GuimarasGo administrator account.",
+        "Use this secure link within 30 minutes to choose a new password:",
+        resetUrl, "",
+        "If you did not request this, you can ignore this email. Your password will not change, and you may want to tell the other administrators."
+    ].join("\n");
+    return sendEmail({
+        to,
+        subject: "Reset your GuimarasGo admin password",
+        text,
+        html: `<p>Hello ${escapeHtml(name)},</p><p>We received a request to reset the password for your GuimarasGo administrator account.</p><p><a href="${escapeHtml(resetUrl)}">Choose a new admin password</a></p><p>This link expires in 30 minutes and works once. If you did not request this, you can ignore this email. Your password will not change.</p>`
+    });
+};
+
+const sendAdminPasswordChangedEmail = async ({ to, adminName }) => {
+    const name = adminName || "Administrator";
+    const text = [
+        `Hello ${name},`, "",
+        "The password for your GuimarasGo administrator account was just changed using a reset link, and every signed-in session was signed out.",
+        "If this was not you, contact another administrator right away."
+    ].join("\n");
+    return sendEmail({
+        to,
+        subject: "Your GuimarasGo admin password was changed",
+        text,
+        html: `<p>Hello ${escapeHtml(name)},</p><p>The password for your GuimarasGo administrator account was just changed using a reset link, and every signed-in session was signed out.</p><p>If this was not you, contact another administrator right away.</p>`
+    });
+};
+
 module.exports = {
     sendCancellationEmail,
     sendPasswordResetEmail,
+    sendAdminPasswordResetEmail,
+    sendAdminPasswordChangedEmail,
     isEmailConfigured
 };

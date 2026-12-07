@@ -16,6 +16,7 @@ import NotFound from "./pages/public/NotFound";
 
 import AdminRegister from "./pages/Admin/AdminRegister";
 import AdminLogin from "./pages/Admin/AdminLogin";
+import { AdminForgotPassword, AdminResetPassword } from "./pages/Admin/AdminPasswordRecovery";
 import AdminWorkspace from "./pages/Admin/AdminWorkspace";
 import AdminPreview from "./pages/Admin/AdminPreview";
 
@@ -116,6 +117,8 @@ function App() {
                 element={<AdminLogin />}
             />
             <Route path="/admin/login" element={<AdminLogin />} />
+            <Route path="/admin/forgot-password" element={<AdminForgotPassword />} />
+            <Route path="/admin/reset-password" element={<AdminResetPassword />} />
             <Route path="/admin/*" element={<AdminWorkspace />} />
             {localAdminPreview && <Route path="/preview/admin" element={<AdminPreview />}>
                 <Route path="login" element={<AdminLogin />} />
