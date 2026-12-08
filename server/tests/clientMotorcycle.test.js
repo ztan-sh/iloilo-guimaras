@@ -1,28 +1,59 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const mongoose = require('mongoose');
 const Booking = require('../models/Booking');
+const FerrySchedule = require('../models/FerrySchedule');
+const FerryClosure = require('../models/FerryClosure');
+const VesselPricing = require('../models/VesselPricing');
+const User = require('../models/User');
 const paymentRoutes = require('../routes/paymentRoutes');
 
 const createBooking = paymentRoutes.stack.find(layer => layer.route?.path === '/create-booking').route.stack.at(-1).handle;
 const owner = '507f1f77bcf86cd799439011';
+const departure = {
+    _id: new mongoose.Types.ObjectId(), date: '2099-10-14', departureTime: '09:30', arrivalTime: '10:00',
+    route: 'Iloilo → Guimaras', vesselName: 'MV Halili', passengerCapacity: 100, motorcycleCapacity: 10, queueCounter: 0
+};
+// Fares come from the admin's saved vessel pricing, never from the client.
+const pricing = { vesselName: 'MV Halili', solo: 40, motorcycle: 150, smallBikeStamp: 0, bigBike: 150, bigBikeStamp: 0, ppa: 65 };
 const body = {
-    bookingReference: 'GG-UI-CHECK', origin: 'Iloilo', destination: 'Guimaras',
-    date: '2026-10-14', time: '09:30', passengerName: 'Test Passenger',
+    bookingReference: 'GG-UI-CHECK', origin: 'Iloilo', destination: 'Guimaras', ferryId: String(departure._id),
+    date: departure.date, time: '09:30', passengerName: 'Test Passenger',
     passengerAge: 24, passengerGender: 'Female', passengers: 1,
     vehicleType: 'Motorcycle', plateNumber: 'TEST 123', passengerFare: 40,
     motorcycleFare: 150, ppaFee: 65, requiredAmount: 255, paymentMethod: 'Maya / QRPh',
-    paymentProof: { fileName: 'test.png', originalName: 'test.png', fileType: 'image/png', fileSize: 100, url: '/uploads/payment-proofs/test.png' }
+    paymentProof: { fileName: 'payment-proof-test.png' }
 };
 const response = () => ({ statusCode: 200, body: null, status(code) { this.statusCode = code; return this; }, json(value) { this.body = value; return this; } });
 
-test('client motorcycle answers are stored without changing fares, ownership, or payment state', async t => {
+// Stand-ins for the database pieces checkout depends on: the owner's
+// uploaded receipt (GridFS), the departure, pricing, the account and a
+// transaction session.
+const mockCheckoutDependencies = t => {
+    const receipt = { length: 100, metadata: { contentType: 'image/png', userId: owner, originalName: 'test.png' } };
+    const files = { find: () => ({ sort() { return this; }, next: async () => receipt }), s: {} };
+    const hadDb = Object.getOwnPropertyDescriptor(mongoose.connection, 'db');
+    Object.defineProperty(mongoose.connection, 'db', { value: { collection: () => files }, configurable: true, writable: true });
+    t.after(() => { if (hadDb) Object.defineProperty(mongoose.connection, 'db', hadDb); else delete mongoose.connection.db; });
+
     t.mock.method(console, 'log', () => {});
+    t.mock.method(FerrySchedule, 'findOne', async () => departure);
+    t.mock.method(FerrySchedule, 'findOneAndUpdate', async () => ({ ...departure, queueCounter: 1, _id: departure._id }));
+    t.mock.method(VesselPricing, 'findOne', () => ({ lean: async () => pricing }));
+    t.mock.method(User, 'findById', () => ({ select: () => ({ lean: async () => ({ fullName: 'Test Passenger', age: 24, gender: 'Female', category: 'Regular' }) }) }));
+    t.mock.method(Booking, 'find', () => ({ session: () => ({ lean: async () => [] }) }));
+    t.mock.method(FerryClosure, 'findOne', () => ({ lean: async () => null }));
+    t.mock.method(mongoose, 'startSession', async () => ({ withTransaction: async fn => fn(), endSession: async () => {} }));
+};
+
+test('client motorcycle answers are stored without changing fares, ownership, or payment state', async t => {
+    mockCheckoutDependencies(t);
     t.mock.method(Booking, 'findOne', async () => null);
     t.mock.method(Booking.prototype, 'save', async function () { await this.validate(); return this; });
     for (const motorcycleType of ['standard', 'big-bike']) {
         const res = response();
         await createBooking({ user: { userId: owner }, body: { ...body, motorcycleType, userId: 'ignored-client-owner' } }, res);
-        assert.equal(res.statusCode, 201);
+        assert.equal(res.statusCode, 201, res.body?.message);
         const saved = res.body.booking.toObject();
         assert.equal(saved.motorcycleType, motorcycleType);
         assert.equal(saved.vehicleType, 'Motorcycle');
@@ -38,10 +69,11 @@ test('client motorcycle answers are stored without changing fares, ownership, or
     const passengerOnly = response();
     await createBooking({ user: { userId: owner }, body: { ...body, vehicleType: 'No Motorcycle', motorcycleType: 'big-bike', motorcycleFare: 0, requiredAmount: 105 } }, passengerOnly);
     assert.equal(passengerOnly.body.booking.motorcycleType, '');
+    assert.equal(passengerOnly.body.booking.requiredAmount, 105);
 });
 
 test('invalid motorcycle answers are rejected before reserving or saving a booking', async t => {
-    t.mock.method(console, 'log', () => {});
+    mockCheckoutDependencies(t);
     const find = t.mock.method(Booking, 'findOne', async () => null);
     const save = t.mock.method(Booking.prototype, 'save', async function () { return this; });
     const res = response();

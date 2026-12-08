@@ -4,6 +4,8 @@ const Booking = require("../models/Booking");
 const FerrySchedule = require("../models/FerrySchedule");
 const mongoose = require("mongoose");
 const FerryClosure = require("../models/FerryClosure");
+const AuditLog = require("../models/AuditLog");
+const Notification = require("../models/Notification");
 const { getSchedulesForDate } = require("../controllers/ferryScheduleController");
 const { belongsToTrip, hasMotorcycle, manilaDate, summarizeTrip, terminalFare } = require("../utils/staffTrip");
 const { verifyBoarding, rejectBoarding, timeOutBooking } = require("../controllers/staffController");
@@ -11,6 +13,9 @@ const { createWalkInTicket } = require("../controllers/staffWorkspaceController"
 
 const trip = { _id: "507f1f77bcf86cd799439011", route: "Iloilo → Guimaras", vesselName: "MV Halili", date: "2026-10-11", departureTime: "09:30", passengerCapacity: 100, motorcycleCapacity: 10, walkInMotorcycleCapacity: 4 };
 const ticket = { _id: "507f1f77bcf86cd799439012", date: trip.date, time: "9:30 AM", origin: "Iloilo", destination: "Guimaras", vesselName: trip.vesselName, passengers: 2, vehicleType: "Motorcycle", paymentStatus: "VERIFIED", status: "CONFIRMED", boardingStatus: "NOT BOARDED" };
+const staff = { staffId: "507f1f77bcf86cd799439099", name: "Ava", email: "ava@example.com" };
+// Activity logging writes to MongoDB; keep tests offline and fast.
+test.beforeEach(t => { t.mock.method(AuditLog, "create", async () => ({})); });
 const response = () => ({ statusCode: 200, body: null, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } });
 
 test("matches the exact crossing, including legacy date and time formats", () => {
@@ -96,7 +101,7 @@ test("arrival requires a boarded ticket and only records the first arrival", asy
     t.mock.method(Booking, "findById", async () => ({ ...ticket, boardingStatus: "ON BOARD" }));
     const mutation = t.mock.method(Booking, "findOneAndUpdate", async () => ({ ...ticket, timedOutAt: new Date() }));
     const res = response();
-    await timeOutBooking({ params: { id: ticket._id }, body: {} }, res);
+    await timeOutBooking({ params: { id: ticket._id }, body: {}, staff }, res);
     assert.equal(res.statusCode, 200); assert.equal(mutation.mock.calls[0].arguments[0].timedOutAt, null);
 });
 
@@ -104,7 +109,8 @@ test("rejection keeps admin payment state and excludes boarded tickets atomicall
     t.mock.method(Booking, "findById", async () => ticket);
     const mutation = t.mock.method(Booking, "findOneAndUpdate", async () => ticket);
     const res = response();
-    await rejectBoarding({ params: { id: ticket._id }, body: { reason: "Identity could not be verified." } }, res);
+    t.mock.method(Notification, "create", async () => ({}));
+    await rejectBoarding({ params: { id: ticket._id }, body: { reason: "Identity could not be verified." }, staff }, res);
     assert.equal(res.statusCode, 200);
     assert.deepEqual(mutation.mock.calls[0].arguments[0].boardingStatus.$nin, ["ON BOARD", "REJECTED"]);
     assert.equal(mutation.mock.calls[0].arguments[1].$set.paymentStatus, undefined);
