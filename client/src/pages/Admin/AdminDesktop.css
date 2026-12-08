@@ -638,3 +638,87 @@
 .admin-desktop .admin-auth-link:hover { text-decoration-thickness:2px; }
 .admin-desktop .admin-auth-link:focus-visible { outline:2px solid var(--staff-accent-text); outline-offset:3px; border-radius:4px; }
 .admin-desktop .admin-forgot-link { align-self:flex-end; margin-top:-12px; font-size:14px; }
+
+/* Account form affordances and compact staff list layouts. */
+.admin-staff-page .admin-password-toggle {
+    display: inline-grid;
+    flex: 0 0 40px;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    margin-right: -8px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--staff-muted);
+    cursor: pointer;
+    transition: color 140ms ease, background-color 140ms ease;
+}
+.admin-staff-page .admin-password-toggle:hover:not(:disabled) { color: var(--staff-ink); background: var(--staff-surface); }
+.admin-staff-page .admin-password-toggle:focus-visible { outline: 2px solid var(--staff-paid); outline-offset: 2px; }
+.admin-staff-page .admin-password-toggle:disabled { cursor: default; opacity: .55; }
+.admin-staff-page .admin-password-toggle .staff-icon { width: 20px; height: 20px; }
+.admin-staff-page .staff-details-grid { align-items: start; }
+.admin-staff-page .staff-table-scroll { min-width: 0; }
+.admin-staff-page .admin-desktop-table { min-width: 680px; }
+.admin-staff-page .admin-desktop-table td:last-child > .staff-button { min-width: 104px; white-space: nowrap; }
+
+@media (max-width: 760px) {
+    .admin-staff-page .staff-details-grid { grid-template-columns: minmax(0, 1fr); }
+    .admin-staff-page .admin-desktop-table { min-width: 0; }
+    .admin-staff-page .staff-table-scroll { overflow: visible; }
+    .admin-staff-page .admin-desktop-table colgroup,
+    .admin-staff-page .admin-desktop-table thead { display: none; }
+    .admin-staff-page .admin-desktop-table,
+    .admin-staff-page .admin-desktop-table tbody { display: block; width: 100%; }
+    .admin-staff-page .admin-desktop-table tbody tr {
+        display: grid;
+        min-width: 0;
+        margin-bottom: 12px;
+        padding: 8px 14px;
+        border: 1px solid var(--staff-line);
+        border-radius: var(--staff-radius-small);
+        background: var(--staff-white);
+    }
+    .admin-staff-page .admin-desktop-table tbody td {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-width: 0;
+        min-height: 44px;
+        height: auto;
+        padding: 9px 0;
+        overflow-wrap: anywhere;
+        text-align: right;
+        border-bottom: 1px solid var(--staff-line);
+    }
+    .admin-staff-page .admin-desktop-table tbody td::before {
+        content: attr(data-label);
+        flex: 0 0 auto;
+        color: var(--staff-muted);
+        font-size: 12px;
+        text-align: left;
+    }
+    .admin-staff-page .admin-desktop-table tbody td:last-child { border-bottom: 0; }
+    .admin-staff-page .admin-desktop-table tbody td > .staff-button {
+        flex: 0 0 auto;
+        width: auto;
+        min-width: 112px;
+        white-space: nowrap;
+        overflow-wrap: normal;
+    }
+    .admin-staff-page .admin-desktop-table .staff-status { min-width: 0; white-space: nowrap; }
+}
+
+@media (max-width: 380px) {
+    .admin-staff-page .admin-desktop-table tbody td { align-items: flex-start; gap: 8px; font-size: 13px; }
+    .admin-staff-page .admin-desktop-table tbody td::before { max-width: 76px; }
+    .admin-staff-page .admin-desktop-table tbody td > .staff-button { min-width: 104px; padding-inline: 10px; }
+    .admin-staff-page .admin-desktop-editor-actions { flex-direction: column; }
+    .admin-staff-page .admin-desktop-editor-actions > .staff-button { flex-basis: auto; width: 100% !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .admin-staff-page .admin-password-toggle { transition: none; }
+}

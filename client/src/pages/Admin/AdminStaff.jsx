@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useAdminWorkspace } from "./AdminState";
-import { AdminButton, AdminDialog, AdminField, AdminHeading, AdminNotice, AdminPanel, AdminStatus, AdminTable } from "../../components/admin/AdminUI";
+import { AdminButton, AdminDialog, AdminField, AdminHeading, AdminIcon, AdminNotice, AdminPanel, AdminStatus, AdminTable } from "../../components/admin/AdminUI";
 import { formatTimestamp } from "./adminUtils";
 
 const emptyForm = { name: "", email: "", password: "", confirmPassword: "", role: "STAFF" };
@@ -21,6 +21,8 @@ export default function AdminStaff() {
     const [form, setForm] = useState(emptyForm);
     const [saving, setSaving] = useState(false);
     const [actionId, setActionId] = useState("");
+    const [showPassword, setShowPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
     const loadStaff = async () => {
         if (preview) {
@@ -113,8 +115,12 @@ export default function AdminStaff() {
                 <AdminField label="Full name" value={form.name} onChange={event => { setError(""); setForm(current => ({ ...current, name: event.target.value })); }} autoComplete="name" required maxLength={100} disabled={saving} />
                 <AdminField label="Email address" type="email" value={form.email} onChange={event => { setError(""); setForm(current => ({ ...current, email: event.target.value })); }} autoComplete="email" required maxLength={254} disabled={saving} />
                 <div className="staff-details-grid">
-                    <AdminField label="Password" type="password" value={form.password} onChange={event => { setError(""); setForm(current => ({ ...current, password: event.target.value })); }} autoComplete="new-password" minLength={form.role === "ADMIN" ? 12 : 8} required disabled={saving} />
-                    <AdminField label="Confirm password" type="password" value={form.confirmPassword} onChange={event => { setError(""); setForm(current => ({ ...current, confirmPassword: event.target.value })); }} autoComplete="new-password" minLength={form.role === "ADMIN" ? 12 : 8} required disabled={saving} />
+                    <AdminField label="Password" type={showPassword ? "text" : "password"} value={form.password} onChange={event => { setError(""); setForm(current => ({ ...current, password: event.target.value })); }} autoComplete="new-password" minLength={form.role === "ADMIN" ? 12 : 8} required disabled={saving}>
+                        <button className="admin-password-toggle" type="button" aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} onClick={() => setShowPassword(value => !value)} disabled={saving}><AdminIcon name="eye" /></button>
+                    </AdminField>
+                    <AdminField label="Confirm password" type={showConfirmPassword ? "text" : "password"} value={form.confirmPassword} onChange={event => { setError(""); setForm(current => ({ ...current, confirmPassword: event.target.value })); }} autoComplete="new-password" minLength={form.role === "ADMIN" ? 12 : 8} required disabled={saving}>
+                        <button className="admin-password-toggle" type="button" aria-label={showConfirmPassword ? "Hide confirmation password" : "Show confirmation password"} aria-pressed={showConfirmPassword} onClick={() => setShowConfirmPassword(value => !value)} disabled={saving}><AdminIcon name="eye" /></button>
+                    </AdminField>
                 </div>
                 {form.role === "ADMIN" ? <ul className="admin-password-rules" aria-label="Administrator password requirements">{adminPasswordRules.map(([label, matches]) => <li key={label} className={matches(form.password) ? "is-met" : ""}>{matches(form.password) ? "✓" : "○"} {label}</li>)}</ul> : <small>Staff passwords must contain at least 8 characters.</small>}
                 <div className="admin-desktop-editor-actions"><AdminButton type="submit" disabled={saving}>{saving ? "Creating…" : `Create ${form.role === "ADMIN" ? "admin" : "staff"} account`}</AdminButton><AdminButton type="button" variant="secondary" disabled={saving} onClick={() => setFormOpen(false)}>Cancel</AdminButton></div>
