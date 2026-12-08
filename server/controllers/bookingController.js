@@ -1291,10 +1291,7 @@ const getBookingCapacity = async (req, res) => {
                 false,
 
             message:
-                "Unable to retrieve ferry capacity.",
-
-            error:
-                error.message
+                "Unable to retrieve ferry capacity."
 
         });
     }

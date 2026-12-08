@@ -15,7 +15,7 @@ test("supports current, legacy and manual ticket references", () => {
 test("UI rejects another crossing on the same vessel", () => {
     assert.equal(matchesTrip(booking, trip), true);
     assert.equal(matchesTrip({ ...booking, time: "10:00" }, trip), false);
-    assert.equal(boardingIssue({ ...booking, date: "2026-10-12" }, trip).title, "Ticket belongs to another trip");
+    assert.equal(boardingIssue({ ...booking, date: "2026-10-12" }, trip).title, "Wrong departure time");
 });
 
 test("unpaid, cancelled and used tickets cannot show valid for boarding", () => {

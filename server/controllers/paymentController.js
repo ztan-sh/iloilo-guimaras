@@ -284,10 +284,8 @@ const createBooking = async (
             success: false,
 
             message:
-                "Unable to create booking.",
+                "Unable to create booking."
 
-            error:
-                error.message
         });
     }
 };

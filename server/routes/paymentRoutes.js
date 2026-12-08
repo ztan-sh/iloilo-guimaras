@@ -41,6 +41,25 @@ const uploadProofLimiter = createRateLimiter({
     message: "Too many payment receipts were uploaded. Please try again later."
 });
 
+// Booking creation is cheap to call, so cap it per passenger as well.
+const createBookingLimiter = createRateLimiter({
+    windowMs: 60 * 60 * 1000,
+    max: 20,
+    keyGenerator: req => `create-booking:${req.user?.userId || req.ip}`,
+    message: "Too many booking attempts. Please try again later."
+});
+// Unverified bookings hold seats, so one account may only hold a few at once.
+const MAX_PENDING_BOOKINGS = 3;
+const PENDING_FILTER = { paymentStatus: "PENDING VERIFICATION", status: { $ne: "CANCELLED" } };
+// Server-made reference: "GG-" + 10 base32 characters (50 random bits).
+const REFERENCE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const generateBookingReference = () => {
+    const bytes = crypto.randomBytes(10);
+    let value = "GG-";
+    for (const byte of bytes) value += REFERENCE_ALPHABET[byte % REFERENCE_ALPHABET.length];
+    return value;
+};
+
 // =========================================================
 // FILE FILTER
 // =========================================================
@@ -165,7 +184,7 @@ router.post(
             console.error("Payment proof upload error:", error);
             return res.status(500).json({
                 success: false,
-                message: error.message || "Unable to upload payment proof."
+                message: "Unable to upload payment proof. Please try again."
             });
         }
     }
@@ -243,6 +262,7 @@ router.get("/proof/:filename", authenticateProofReader, async (req, res) => {
 router.post(
     "/create-booking",
     protect,
+    createBookingLimiter,
     async (req, res) => {
 
         try {
@@ -300,7 +320,6 @@ router.post(
             // =================================================
 
             if (
-                !bookingReference ||
                 !origin ||
                 !destination ||
                 !date ||
@@ -449,7 +468,18 @@ router.post(
             const normalizedPassengers = [];
             let discountTotal = 0;
             const account = await User.findById(req.user.userId).select("fullName age gender category").lean();
+            // Each traveler may appear once. Repeating the account holder (or any
+            // passenger id) would otherwise repeat their approved discount.
+            const seenPassengerIds = new Set();
             for (const passenger of bookingPassengers) {
+                const id = String(passenger?.id || "").trim();
+                if (!id || id.length > 100 || seenPassengerIds.has(id)) {
+                    return res.status(400).json({ success: false, message: "Each passenger can only be listed once." });
+                }
+                seenPassengerIds.add(id);
+            }
+            const motorcycleBooking = vehicleType === "Motorcycle";
+            for (const [passengerIndex, passenger] of bookingPassengers.entries()) {
                 const passengerId = String(passenger.id || "");
                 const isAccountHolder = passengerId === String(req.user.userId);
                 const name = String(isAccountHolder ? account?.fullName : passenger.name || "").trim();
@@ -462,7 +492,10 @@ router.post(
                 if (category !== "Regular") {
                     request = await DiscountRequest.findOne({ userId: req.user.userId, passengerId, passengerName: name, age, gender, category, photo: { $ne: "" } }).lean();
                     if (!request) return res.status(400).json({ success: false, message: `Upload an ID photo for ${name || "each eligible passenger"} before continuing.` });
-                    if (request.status === "approved" && regularFare !== true) amount = Math.round((Number(configured.solo) * Number(configured[category.toLowerCase()]) / 100) * 100) / 100;
+                    // The first traveler on a motorcycle booking is the driver. The
+                    // motorcycle fare covers their seat, so there is no seat to discount.
+                    const isMotorcycleDriver = motorcycleBooking && passengerIndex === 0;
+                    if (request.status === "approved" && regularFare !== true && !isMotorcycleDriver) amount = Math.round((Number(configured.solo) * Number(configured[category.toLowerCase()]) / 100) * 100) / 100;
                 }
                 discountTotal += amount;
                 normalizedPassengers.push({ passengerId, name, age, gender, category, discountRequestId: request?._id || null, discountStatus: request?.status || "not eligible", discountAmount: amount });
@@ -473,7 +506,10 @@ router.post(
             if (vehicleType === "Motorcycle" && motorcycleType === "big-bike" && passengerCount > 3) {
                 return res.status(400).json({ success: false, message: "Big-bike bookings are limited to 3 passengers." });
             }
-            const grossPassengerFare = Math.round(passengerCount * Number(configured.solo) * 100) / 100;
+            // Fare list: the motorcycle fare covers the driver; only riders behind
+            // the driver pay a passenger fare. This matches the app's quote.
+            const billablePassengers = vehicleType === "Motorcycle" ? Math.max(0, passengerCount - 1) : passengerCount;
+            const grossPassengerFare = Math.round(billablePassengers * Number(configured.solo) * 100) / 100;
             const serverPassengerFare = grossPassengerFare;
             const serverMotorcycleFare = vehicleType !== "Motorcycle" ? 0 : motorcycleType === "big-bike"
                 ? Number(configured.bigBike)
@@ -492,24 +528,25 @@ router.post(
             req.body.passengerDetails = normalizedPassengers;
 
             // =================================================
-            // CHECK DUPLICATE BOOKING REFERENCE
+            // RECEIPT REUSE AND PENDING-BOOKING LIMITS
             // =================================================
+            // A receipt pays for one booking. Re-sending the same receipt (for
+            // example after a dropped connection) returns the booking it created.
 
-            const existingBooking =
-                await Booking.findOne({
-                    bookingReference
-                });
-
-            if (existingBooking) {
-
-                return res.status(409).json({
-
-                    success: false,
-
-                    message:
-                        "This booking reference already exists."
-                });
+            const receiptBooking = await Booking.findOne({ "paymentProof.fileName": proofFilename }).lean();
+            if (receiptBooking) {
+                if (String(receiptBooking.userId) === String(req.user.userId)
+                    && receiptBooking.status !== "CANCELLED" && receiptBooking.paymentStatus !== "REJECTED") {
+                    return res.status(200).json({ success: true, message: "Booking already created for this receipt.", booking: receiptBooking });
+                }
+                return res.status(409).json({ success: false, message: "This payment receipt has already been used. Upload the receipt for this payment." });
             }
+            const pendingCount = await Booking.countDocuments({ userId: req.user.userId, ...PENDING_FILTER });
+            if (pendingCount >= MAX_PENDING_BOOKINGS) {
+                return res.status(429).json({ success: false, message: `You already have ${MAX_PENDING_BOOKINGS} bookings waiting for payment verification. Please wait until they are verified.` });
+            }
+            // References are made here. A client-supplied value is ignored.
+            bookingReference = generateBookingReference();
 
             // =================================================
             // CREATE BOOKING (capacity + closure checked atomically)
@@ -541,6 +578,18 @@ router.post(
                         session
                     });
                     if (availabilityIssue) throw bookingError(409, availabilityIssue);
+
+                    // Claim the receipt file atomically: two simultaneous requests
+                    // with one receipt cannot both pass this update.
+                    const claimed = await mongoose.connection.db.collection(`${GRIDFS_BUCKET_NAME}.files`).updateOne(
+                        { _id: ownedProof._id, "metadata.bookingReference": { $exists: false } },
+                        { $set: { "metadata.bookingReference": bookingReference, "metadata.usedAt": new Date() } },
+                        { session }
+                    );
+                    if (!claimed.matchedCount) throw bookingError(409, "This payment receipt has already been used. Upload the receipt for this payment.");
+                    if (await Booking.countDocuments({ userId: req.user.userId, ...PENDING_FILTER }).session(session) >= MAX_PENDING_BOOKINGS) {
+                        throw bookingError(429, `You already have ${MAX_PENDING_BOOKINGS} bookings waiting for payment verification. Please wait until they are verified.`);
+                    }
 
                     const booking =
                         new Booking({
@@ -647,7 +696,7 @@ router.post(
                     return res.status(transactionError.bookingStatus).json({ success: false, message: transactionError.message });
                 }
                 if (transactionError.code === 11000) {
-                    return res.status(409).json({ success: false, message: "This booking reference already exists." });
+                    return res.status(409).json({ success: false, message: "We could not save this booking. Please submit it again." });
                 }
                 throw transactionError;
             } finally {

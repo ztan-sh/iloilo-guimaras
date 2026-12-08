@@ -8,7 +8,7 @@ export const sampleTickets = [
     { label: "Wrong trip", reference: "GG-DEMO-WRONG" }
 ];
 
-const fares = { passenger: 40, motorcycle: 150, ppa: 65 };
+const fares = { passenger: 35, motorcycle: 285, stamp: 5, ppa: 65 };
 const copy = value => structuredClone(value);
 const fail = (message, status = 400, booking) => {
     const error = new Error(message);
@@ -125,7 +125,7 @@ export const createStaffPreviewApi = () => {
                 quote = quoteRide(prices, body.passengerDetails, motorcycle, ops.requests, body.regularFare, body.motorcycleType);
             }
             if (!Number.isInteger(body.passengers) || body.passengers < 1 || body.passengers > (motorcycle ? 3 : 10)) fail("Choose a valid passenger count.");
-            const total = quote ? quote.total : body.passengers * fares.passenger + (motorcycle ? fares.motorcycle : 0) + fares.ppa;
+            const total = quote ? quote.total : (motorcycle ? Math.max(0, body.passengers - 1) : body.passengers) * fares.passenger + (motorcycle ? fares.motorcycle + fares.stamp : 0) + fares.ppa;
             if (!body.passengerName?.trim() || !body.paymentReceived || body.totalCollected !== total) fail("Enter passenger details and confirm the collected cash.");
             const s = statistics(trip);
             if (s.paidPassengers + body.passengers > s.passengerCapacity || (motorcycle && (s.walkInMotorcycles >= s.walkInMotorcycleCapacity || s.motorcycles >= s.motorcycleCapacity))) fail("This sample departure has insufficient capacity.", 409);

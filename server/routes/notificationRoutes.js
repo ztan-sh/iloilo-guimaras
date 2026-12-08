@@ -1,6 +1,8 @@
 
 const express = require("express");
 const router = express.Router();
+const validateObjectIdParam = require("../middleware/validateObjectId");
+router.param("id", validateObjectIdParam);
 
 const protect = require("../middleware/authMiddleware");
 const Notification = require("../models/Notification");
@@ -9,7 +11,7 @@ router.get("/", protect, async (req, res) => {
     try {
         const notifications = await Notification.find({
             userId: req.user.userId
-        }).sort({ createdAt: -1 });
+        }).sort({ createdAt: -1 }).lean();
 
         res.json({
             success: true,

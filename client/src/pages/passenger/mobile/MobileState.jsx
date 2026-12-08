@@ -113,6 +113,22 @@ const API = normalizeApiBase(import.meta.env.DEV
         ? 'https://iloilo-guimaras.onrender.com/api'
         : configuredProductionApi || 'https://iloilo-guimaras.onrender.com/api'));
 
+// Wake the API as soon as any page of the app loads (landing page, splash,
+// login, admin or staff sign-in). The free hosting plan puts the server to
+// sleep after about 15 minutes without traffic, and booting it again takes
+// a while. Starting that boot now overlaps it with the time the passenger
+// spends on the landing page or typing their password, instead of the boot
+// starting only after "Log in" is pressed. Failures are ignored on purpose.
+const warmUpApi = () => {
+    if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+    try {
+        fetch(`${API}/health`, { cache: 'no-store', credentials: 'omit' }).catch(() => {});
+    } catch {
+        // Never block the app on the wake-up request.
+    }
+};
+warmUpApi();
+
 const readJSON = (storage, key, fallback = null) => {
     try {
         return JSON.parse(storage.getItem(key)) || fallback;

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useClient } from './MobileState';
 import {
@@ -21,6 +21,18 @@ export function ClientLogin() {
     const c = useClient();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [slowSignIn, setSlowSignIn] = useState(false);
+
+    // The API host sleeps after a quiet period. Tell the passenger what is
+    // happening instead of leaving the button on "Signing in…" with no context.
+    useEffect(() => {
+        if (!c.busy) {
+            setSlowSignIn(false);
+            return undefined;
+        }
+        const timer = window.setTimeout(() => setSlowSignIn(true), 4000);
+        return () => window.clearTimeout(timer);
+    }, [c.busy]);
 
     const submit = e => {
         e.preventDefault();
@@ -113,6 +125,12 @@ export function ClientLogin() {
                 <Button type="submit" disabled={c.busy}>
                     {c.busy ? 'Signing in…' : 'Log in'}
                 </Button>
+
+                {slowSignIn && (
+                    <p className="ggo-auth-wait" role="status" aria-live="polite">
+                        Starting the ferry service. The first sign-in after a quiet period can take up to a minute. Please keep this screen open.
+                    </p>
+                )}
             </form>
 
             <p className="ggo-auth-switch">

@@ -181,7 +181,27 @@ const resetSchedulesForDate = async (req, res) => {
         return res.status(500).json({ success: false, message: "Unable to reset schedules for this date." });
     }
 };
-const calculateScheduleCapacity = async (schedule, bookings) => {
+// True when a FerryClosure record closes online booking for this departure.
+// Mirrors the per-schedule query below so a day's closures can be loaded once.
+const closureMatchesSchedule = (closure, schedule) =>
+    Boolean(closure) &&
+    closure.isClosed === true &&
+    closure.date === schedule.date &&
+    (
+        closure.ferryId === schedule._id.toString() ||
+        closure.ferryId === schedule.vesselName ||
+        vesselNamesFor(schedule.vesselName).includes(closure.ferryName)
+    );
+
+// Booking fields used by capacity counting (belongsToTrip, hasMotorcycle and
+// the passenger count). Loading only these keeps the schedule response fast
+// as the number of bookings per day grows.
+const CAPACITY_BOOKING_FIELDS =
+    "date time departureTime origin destination vesselName ferryName ferryId passengers numberOfPassengers passengerCount vehicleType ticketSource";
+
+// `closures` is optional: pass the day's closed FerryClosure records (as
+// getSchedulesForDate does) to avoid one database query per departure.
+const calculateScheduleCapacity = async (schedule, bookings, closures) => {
     // Count only the bookings for THIS departure (date, time, direction and
     // vessel). A vessel makes several crossings a day, so matching by vessel
     // name alone made every crossing share one day-wide count.
@@ -235,8 +255,9 @@ const calculateScheduleCapacity = async (schedule, bookings) => {
         motorcycleCapacity - motorcycles
     ));
 
-    const manualClosure =
-        await FerryClosure.findOne({
+    const manualClosure = Array.isArray(closures)
+        ? closures.find(closure => closureMatchesSchedule(closure, schedule))
+        : await FerryClosure.findOne({
             date: schedule.date,
 
             $or: [
@@ -393,24 +414,30 @@ const getSchedulesForDate = async (
             `${Number(month)}/${Number(day)}/${year}`,
             `${month}/${day}/${year}`
         ];
-        const dateBookings = await Booking.find({
-            date: { $in: dateFormats },
-            status: { $ne: "CANCELLED" },
-            paymentStatus: { $ne: "REJECTED" }
-        }).lean();
+        // Load the day's bookings and closures once, in parallel, instead of
+        // one closure query per departure (that ran one after another and
+        // made the passenger dashboard wait for every round trip).
+        const [dateBookings, dayClosures] = await Promise.all([
+            Booking.find({
+                date: { $in: dateFormats },
+                status: { $ne: "CANCELLED" },
+                paymentStatus: { $ne: "REJECTED" }
+            }).select(CAPACITY_BOOKING_FIELDS).lean(),
+            FerryClosure.find({
+                date: requestedDate,
+                isClosed: true
+            }).lean()
+        ]);
 
-        const capacities = [];
-
-        for (
-            const schedule of schedules
-        ) {
-            capacities.push(
-                await calculateScheduleCapacity(
+        const capacities = await Promise.all(
+            schedules.map(schedule =>
+                calculateScheduleCapacity(
                     schedule,
-                    dateBookings
+                    dateBookings,
+                    dayClosures
                 )
-            );
-        }
+            )
+        );
 
         return res.status(200).json({
             success: true,

@@ -87,23 +87,6 @@ const loginStaff = async (req, res) => {
 
 
         // =================================================
-        // CHECK ACCOUNT STATUS
-        // =================================================
-
-        if (!staff.isActive) {
-
-            await recordActivity({ req, actorRole: "staff", actorId: staff._id, actorName: staff.name, actorEmail: staff.email,
-                action: "Deactivated sign-in blocked", summary: `Sign-in blocked for deactivated staff account ${staff.email}`, entityType: "staff account", entityId: staff._id, subject: staff.email });
-
-            return res.status(403).json({
-                success: false,
-                message:
-                    "This staff account has been deactivated."
-            });
-        }
-
-
-        // =================================================
         // COMPARE PASSWORD
         // =================================================
 
@@ -125,6 +108,26 @@ const loginStaff = async (req, res) => {
                     "Invalid email or password."
             });
         }
+
+
+        // Account state is revealed only after the password is confirmed.
+        // =================================================
+        // CHECK ACCOUNT STATUS
+        // =================================================
+
+        if (!staff.isActive) {
+
+            await recordActivity({ req, actorRole: "staff", actorId: staff._id, actorName: staff.name, actorEmail: staff.email,
+                action: "Deactivated sign-in blocked", summary: `Sign-in blocked for deactivated staff account ${staff.email}`, entityType: "staff account", entityId: staff._id, subject: staff.email });
+
+            return res.status(403).json({
+                success: false,
+                message:
+                    "This staff account has been deactivated."
+            });
+        }
+
+
 
 
         // =================================================

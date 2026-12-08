@@ -1,6 +1,8 @@
 const express = require("express");
 
 const router = express.Router();
+const validateObjectIdParam = require("../middleware/validateObjectId");
+router.param("id", validateObjectIdParam);
 
 const adminAuth =
     require("../middleware/adminAuth");

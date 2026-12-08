@@ -83,3 +83,7 @@ body:has(.website-portal-dialog[open]) { overflow:hidden; }
     .ggo-dialog.website-portal-dialog { top:88px; right:24px; }
 }
 @media (prefers-reduced-motion:reduce) { .website-nav .website-nav-link { transition:none; } }
+/* Visible close control for touch, keyboard and screen-reader users. */
+.website-portal-dialog .website-portal-heading { padding-right:36px; }
+.website-portal-close { position:absolute; top:14px; right:14px; display:grid; place-items:center; width:40px; height:40px; border:0; border-radius:20px; background:transparent; color:#6f6a62; font-size:24px; line-height:1; cursor:pointer; }
+.website-portal-close:hover { background:#f4efe8; color:#1f1f1d; }

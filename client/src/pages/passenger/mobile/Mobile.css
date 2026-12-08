@@ -153,6 +153,7 @@
 .ggo-brand small { display:block; }
 .ggo-auth { padding-top:calc(72px + env(safe-area-inset-top,0px)); }
 .ggo-auth-intro { margin-bottom:36px; }
+.ggo-auth-wait { margin:12px 0 0; font-size:14px; line-height:20px; text-align:center; color:var(--ggo-accent-text); }
 .ggo-forgot { color:var(--ggo-accent-text) !important; align-self:flex-end; min-height:44px; display:flex; align-items:center; margin:0 0 4px; font-size:14px; }
 .ggo-auth-switch { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:8px; margin-top:40px; }
 .ggo-auth-switch a { color:var(--ggo-accent-text); display:inline-flex; align-items:center; min-height:44px; }

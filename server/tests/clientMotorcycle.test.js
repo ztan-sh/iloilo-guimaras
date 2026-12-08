@@ -31,7 +31,7 @@ const response = () => ({ statusCode: 200, body: null, status(code) { this.statu
 // transaction session.
 const mockCheckoutDependencies = t => {
     const receipt = { length: 100, metadata: { contentType: 'image/png', userId: owner, originalName: 'test.png' } };
-    const files = { find: () => ({ sort() { return this; }, next: async () => receipt }), s: {} };
+    const files = { find: () => ({ sort() { return this; }, next: async () => receipt }), updateOne: async () => ({ matchedCount: 1 }), s: {} };
     const hadDb = Object.getOwnPropertyDescriptor(mongoose.connection, 'db');
     Object.defineProperty(mongoose.connection, 'db', { value: { collection: () => files }, configurable: true, writable: true });
     t.after(() => { if (hadDb) Object.defineProperty(mongoose.connection, 'db', hadDb); else delete mongoose.connection.db; });
@@ -44,11 +44,13 @@ const mockCheckoutDependencies = t => {
     t.mock.method(Booking, 'find', () => ({ session: () => ({ lean: async () => [] }) }));
     t.mock.method(FerryClosure, 'findOne', () => ({ lean: async () => null }));
     t.mock.method(mongoose, 'startSession', async () => ({ withTransaction: async fn => fn(), endSession: async () => {} }));
+    // No other booking uses this receipt and the passenger has no pending bookings.
+    t.mock.method(Booking, 'countDocuments', () => Object.assign(Promise.resolve(0), { session: async () => 0 }));
 };
 
 test('client motorcycle answers are stored without changing fares, ownership, or payment state', async t => {
     mockCheckoutDependencies(t);
-    t.mock.method(Booking, 'findOne', async () => null);
+    t.mock.method(Booking, 'findOne', () => ({ lean: async () => null }));
     t.mock.method(Booking.prototype, 'save', async function () { await this.validate(); return this; });
     for (const motorcycleType of ['standard', 'big-bike']) {
         const res = response();
@@ -59,22 +61,28 @@ test('client motorcycle answers are stored without changing fares, ownership, or
         assert.equal(saved.vehicleType, 'Motorcycle');
         assert.equal(String(saved.userId), owner);
         assert.equal(saved.motorcycleFare, 150);
-        assert.equal(saved.requiredAmount, 255);
+        // The motorcycle fare covers the driver: 150 + 0 stamp + 65 PPA.
+        assert.equal(saved.passengerFare, 0);
+        assert.equal(saved.requiredAmount, 215);
+        assert.match(saved.bookingReference, /^GG-[A-Z2-9]{10}$/);
+        assert.notEqual(saved.bookingReference, 'GG-UI-CHECK');
         assert.equal(saved.paymentStatus, 'PENDING VERIFICATION');
         assert.equal(saved.totalPaid, null);
     }
     const legacy = response();
-    await createBooking({ user: { userId: owner }, body }, legacy);
+    await createBooking({ user: { userId: owner }, body: { ...body } }, legacy);
+    assert.equal(legacy.statusCode, 201, legacy.body?.message);
     assert.equal(legacy.body.booking.motorcycleType, 'standard');
     const passengerOnly = response();
     await createBooking({ user: { userId: owner }, body: { ...body, vehicleType: 'No Motorcycle', motorcycleType: 'big-bike', motorcycleFare: 0, requiredAmount: 105 } }, passengerOnly);
+    assert.equal(passengerOnly.statusCode, 201, passengerOnly.body?.message);
     assert.equal(passengerOnly.body.booking.motorcycleType, '');
     assert.equal(passengerOnly.body.booking.requiredAmount, 105);
 });
 
 test('invalid motorcycle answers are rejected before reserving or saving a booking', async t => {
     mockCheckoutDependencies(t);
-    const find = t.mock.method(Booking, 'findOne', async () => null);
+    const find = t.mock.method(Booking, 'findOne', () => ({ lean: async () => null }));
     const save = t.mock.method(Booking.prototype, 'save', async function () { return this; });
     const res = response();
     await createBooking({ user: { userId: owner }, body: { ...body, motorcycleType: 'car' } }, res);

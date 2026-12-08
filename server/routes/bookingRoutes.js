@@ -1,6 +1,8 @@
 const express = require("express");
 
 const router = express.Router();
+const validateObjectIdParam = require("../middleware/validateObjectId");
+router.param("id", validateObjectIdParam);
 
 const adminAuth =
     require("../middleware/adminAuth");
@@ -62,7 +64,7 @@ router.get(
                     userId: req.user.userId
                 }).sort({
                     createdAt: -1
-                });
+                }).lean();
 
             return res.status(200).json({
                 success: true,
@@ -98,12 +100,8 @@ router.get(
         try {
             const booking =
                 await Booking.findOne({
-                    bookingReference: req.params.bookingReference,
-                    $or: [
-                        { userId: req.user.userId },
-                        { userId: null },
-                        { userId: { $exists: false } }
-                    ]
+                    bookingReference: String(req.params.bookingReference || "").trim(),
+                    userId: req.user.userId
                 });
 
             if (!booking) {
@@ -113,13 +111,8 @@ router.get(
                 });
             }
 
-            // Legacy bookings created before userId was added can still be
-            // synchronized once by the authenticated passenger.
-            if (!booking.userId) {
-                booking.userId = req.user.userId;
-                await booking.save();
-            }
-
+            // Bookings without an owner (walk-in tickets, very old records) are
+            // never attached to whoever knows the reference.
             return res.status(200).json({
                 success: true,
                 booking

@@ -9,6 +9,7 @@ const pricingRoutes = require("./routes/pricingRoutes");
 
 
 const express = require("express");
+const mongoose = require("mongoose");
 const dotenv = require("dotenv");
 const cors = require("cors");
 
@@ -26,7 +27,10 @@ dotenv.config();
 
 const app = express();
 app.disable("x-powered-by");
-if (process.env.NODE_ENV === "production") app.set("trust proxy", 1);
+// Render sets RENDER=true. Behind its proxy, req.ip must come from
+// X-Forwarded-For; otherwise every passenger shares the proxy's address and
+// one sign-in rate-limit bucket (10 attempts per 15 minutes for everyone).
+if (process.env.NODE_ENV === "production" || process.env.RENDER) app.set("trust proxy", 1);
 
 app.use((req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -123,17 +127,26 @@ app.use(
 );
 
 
-app.use(
-    // Profile and discount ID photos can both be included in a profile update.
-    express.json({ limit: "16mb" })
-);
-
-
 // ===============================
-// MONGODB
+// HEALTH / WAKE-UP
 // ===============================
+//
+// Lightweight endpoint with no database work and no CORS restriction. The
+// apps call it as soon as they open so a sleeping host starts booting while
+// the passenger is still typing, and it can be used as the host's health
+// check path or by an uptime monitor that keeps the service awake.
+app.get("/api/health", (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.json({ ok: true, database: mongoose.connection.readyState === 1 });
+});
 
-connectDB();
+// Only the endpoints that carry base64 ID/profile photos accept large JSON
+// bodies (a profile update can include both photos). Everything else is
+// limited to 1 MB so oversized requests are rejected cheaply (413).
+const PHOTO_JSON_PATHS = new Set(["/api/auth/register", "/api/auth/profile", "/api/auth/discount-requests"]);
+const largeJson = express.json({ limit: "16mb" });
+const defaultJson = express.json({ limit: "1mb" });
+app.use((req, res, next) => (PHOTO_JSON_PATHS.has(req.path.replace(/\/+$/, "")) ? largeJson : defaultJson)(req, res, next));
 
 
 // ===============================
@@ -336,13 +349,18 @@ const PORT =
     process.env.PORT || 5000;
 
 
-app.listen(
-    PORT,
-    () => {
+// Accept requests only once MongoDB is ready (see config/database.js).
+connectDB().then(() => {
+    // Cancel online bookings that were never verified before their ferry left.
+    require("./jobs/expireReservations").startReservationExpiry();
+    app.listen(
+        PORT,
+        () => {
 
-        console.log(
-            `Server running on http://localhost:${PORT}`
-        );
+            console.log(
+                `Server running on http://localhost:${PORT}`
+            );
 
-    }
-);
+        }
+    );
+});

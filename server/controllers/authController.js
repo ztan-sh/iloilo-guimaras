@@ -391,10 +391,15 @@ const login = async (req, res) => {
         // FIND USER
         // ========================================
 
+        // Load only what sign-in needs. The profile and ID photos are
+        // stored on the account as base64 text (often several MB); the
+        // dashboard fetches them separately through /auth/me.
         const user =
             await User.findOne({
                 email: normalizedEmail
-            });
+            })
+                .select("fullName email phoneNumber age gender category notificationsEnabled password tokenVersion")
+                .lean();
 
         // ========================================
         // USER NOT FOUND

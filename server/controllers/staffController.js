@@ -35,9 +35,12 @@ const findBooking = async (req, res) => {
 };
 
 const validateSelectedTrip = async (req, res, booking) => {
-    // Older staff clients did not send a selected departure. The new desktop
-    // flow always supplies it and validates the exact crossing on the server.
-    if (!req.body?.tripId) return true;
+    // Every boarding action must name the departure being boarded, so a ticket
+    // for another date or crossing can never be boarded by omitting it.
+    if (!req.body?.tripId) {
+        res.status(400).json({ success: false, message: "Select the departure you are boarding, then scan the ticket again. If this keeps happening, update the staff app." });
+        return false;
+    }
     if (!mongoose.Types.ObjectId.isValid(req.body.tripId)) {
         res.status(400).json({ success: false, message: "Invalid selected trip." });
         return false;

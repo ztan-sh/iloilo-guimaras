@@ -124,7 +124,7 @@ export default function StaffWorkspace() {
             {loading ? <div className="staff-loading" role="status">Loading terminal trips…</div> : active === "activity" ? <StaffActivity /> : active === "bookings" ? <BookingDetails role="staff" preview={preview} basePath={basePath} bookings={data?.bookings || []} trip={trip} api={api} onRefresh={refresh} /> : active === "notifications" ? <OperationsNotifications role="staff" preview={preview} basePath={basePath} bookings={data?.bookings || []} /> : !trip ? <StaffPanel><h2>No trips for this date</h2><p>{error ? "Retry the connection to load your terminal workspace." : "Scheduled departures will appear here once they have been added by an administrator."}</p><StaffButton variant="secondary" onClick={() => setTripPicker(true)}>Choose another date</StaffButton></StaffPanel> : <>
                 {active === "overview" && <StaffOverview trip={trip} records={paidRecords} />}
                 {active === "scanner" && <StaffScanner key={trip.id} trip={trip} onRefresh={refresh} onHeading={setScannerHeading} />}
-                {active === "walk-in" && <StaffWalkIn key={trip.id} trip={trip} fares={data.fares} onRefresh={refresh} />}
+                {active === "walk-in" && <StaffWalkIn key={trip.id} trip={trip} fares={trip.fares || data.fares} onRefresh={refresh} />}
                 {active === "assisted" && <StaffAssisted key={trip.id} trip={trip} trips={data.trips} onSelectTrip={setSelectedId} onRefresh={refresh} />}
                 {active === "manifest" && <StaffManifest trip={trip} records={paidRecords} />}
             </>}

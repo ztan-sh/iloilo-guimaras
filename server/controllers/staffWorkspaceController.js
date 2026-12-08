@@ -4,6 +4,7 @@ const Booking = require("../models/Booking");
 const FerrySchedule = require("../models/FerrySchedule");
 const { manilaDate, normalizeDate, belongsToTrip, summarizeTrip, hasMotorcycle, terminalFare } = require("../utils/staffTrip");
 const { recordActivity } = require("../utils/activityAudit");
+const { getVesselPrices, terminalFares, DEFAULT_PRICES } = require("../utils/fares");
 
 const dateFilter = (date) => {
     const [year, month, day] = date.split("-");
@@ -18,11 +19,14 @@ const getWorkspace = async (req, res) => {
             FerrySchedule.find({ date, active: { $ne: false } }).sort({ departureTime: 1 }).lean(),
             Booking.find(dateFilter(date)).select("-paymentProof -userId").sort({ boardedAt: -1, createdAt: -1 }).lean()
         ]);
+        const vesselNames = [...new Set(schedules.map(trip => trip.vesselName))];
+        const priceList = new Map(await Promise.all(vesselNames.map(async name => [name, await getVesselPrices(name)])));
         const trips = schedules.map(trip => {
             const records = bookings.filter(b => belongsToTrip(b, trip));
-            return { ...trip, id: String(trip._id), statistics: summarizeTrip(trip, records) };
+            return { ...trip, id: String(trip._id), statistics: summarizeTrip(trip, records), fares: terminalFares(priceList.get(trip.vesselName) || DEFAULT_PRICES) };
         });
-        res.json({ success: true, date, trips, bookings, fares: { passenger: 40, motorcycle: 150, ppa: 65 } });
+        // `fares` stays for older staff screens; each trip carries its vessel's fares.
+        res.json({ success: true, date, trips, bookings, fares: trips[0]?.fares || terminalFares(DEFAULT_PRICES) });
     } catch (error) {
         console.error("Staff workspace error:", error);
         res.status(500).json({ message: "Unable to load terminal trips. Please try again." });
@@ -44,16 +48,17 @@ const createWalkInTicket = async (req, res) => {
         || body.paymentReceived !== true) {
         return res.status(400).json({ message: "Enter valid passenger details and confirm that cash payment has been received." });
     }
-    const fare = terminalFare(passengers, motorcycle);
-    if (Number(body.totalCollected) !== fare.requiredAmount) {
-        return res.status(400).json({ message: "The collected amount must match the current fare." });
-    }
     let session;
     try {
         const previous = await Booking.findById(body.saleId);
         if (previous) {
             if (previous.ticketSource !== "WALK_IN" || previous.recordedBy !== req.staff.staffId) return res.status(409).json({ message: "Sale ID is already in use." });
             return res.json({ success: true, booking: previous });
+        }
+        const fareTrip = await FerrySchedule.findById(body.tripId).select("vesselName").lean();
+        const fare = terminalFare(passengers, motorcycle, await getVesselPrices(fareTrip?.vesselName));
+        if (Number(body.totalCollected) !== fare.requiredAmount) {
+            return res.status(400).json({ message: "The collected amount must match the current fare." });
         }
         session = await mongoose.startSession();
         let booking;

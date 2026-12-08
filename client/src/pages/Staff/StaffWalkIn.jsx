@@ -17,7 +17,11 @@ export default function StaffWalkIn({ trip, fares, onRefresh }) {
     const submitted = useRef(false);
     const pending = useRef(false);
     const motorcycle = form.vehicleType === "Motorcycle";
-    const total = form.passengers * fares.passenger + (motorcycle ? fares.motorcycle : 0) + fares.ppa;
+    // Same rule as the app and the server: the motorcycle fare covers the driver.
+    const billablePassengers = motorcycle ? Math.max(0, form.passengers - 1) : form.passengers;
+    const passengerTotal = Math.round(billablePassengers * fares.passenger * 100) / 100;
+    const stampFee = motorcycle ? Number(fares.stamp || 0) : 0;
+    const total = Math.round((passengerTotal + (motorcycle ? fares.motorcycle + stampFee : 0) + fares.ppa) * 100) / 100;
     const s = trip.statistics;
     const departurePassed = !preview && (trip.date !== todayInManila() || new Date(`${trip.date}T${trip.departureTime}:00+08:00`) <= new Date());
     const full = s.paidPassengers + form.passengers > s.passengerCapacity || (motorcycle && (s.walkInMotorcycles >= s.walkInMotorcycleCapacity || s.motorcycles >= s.motorcycleCapacity));
@@ -74,7 +78,7 @@ export default function StaffWalkIn({ trip, fares, onRefresh }) {
                     <small>Confirm payment before issuing the ticket. Unpaid reservations are unavailable.</small>
                 </form>
             </StaffPanel>
-            <StaffPanel><h2>Sale summary</h2><StaffDetail label="Route & departure">{trip.route} · {formatTime(trip.departureTime)}</StaffDetail><StaffDetail label="Ticket type">Walk-in · {form.passengers} {form.passengers === 1 ? "passenger" : "passengers"} · {motorcycle ? "1 motorcycle" : "Passenger only"}</StaffDetail><StaffDetail label="Passenger fare">{money(form.passengers * fares.passenger)}</StaffDetail>{motorcycle && <StaffDetail label="Motorcycle fare">{money(fares.motorcycle)}</StaffDetail>}<StaffDetail label="PPA fee">{money(fares.ppa)}</StaffDetail><StaffDetail label="Total to collect">{money(total)}</StaffDetail><hr /><h3>Available allocation</h3><StaffDetail label="Walk-in motorcycles used">{s.walkInMotorcycles} / {s.walkInMotorcycleCapacity}</StaffDetail><StaffDetail label="Paid passenger capacity">{s.paidPassengers} / {s.passengerCapacity}</StaffDetail><StaffDetail label="Paid motorcycle capacity">{s.motorcycles} / {s.motorcycleCapacity}</StaffDetail></StaffPanel>
+            <StaffPanel><h2>Sale summary</h2><StaffDetail label="Route & departure">{trip.route} · {formatTime(trip.departureTime)}</StaffDetail><StaffDetail label="Ticket type">Walk-in · {form.passengers} {form.passengers === 1 ? "passenger" : "passengers"} · {motorcycle ? "1 motorcycle" : "Passenger only"}</StaffDetail><StaffDetail label="Passenger fare">{money(passengerTotal)}</StaffDetail>{motorcycle && <StaffDetail label="Motorcycle fare (includes driver)">{money(fares.motorcycle)}</StaffDetail>}{motorcycle && <StaffDetail label="Motorcycle stamp fee">{money(stampFee)}</StaffDetail>}<StaffDetail label="PPA fee">{money(fares.ppa)}</StaffDetail><StaffDetail label="Total to collect">{money(total)}</StaffDetail><hr /><h3>Available allocation</h3><StaffDetail label="Walk-in motorcycles used">{s.walkInMotorcycles} / {s.walkInMotorcycleCapacity}</StaffDetail><StaffDetail label="Paid passenger capacity">{s.paidPassengers} / {s.passengerCapacity}</StaffDetail><StaffDetail label="Paid motorcycle capacity">{s.motorcycles} / {s.motorcycleCapacity}</StaffDetail></StaffPanel>
         </div>}
     </>;
 }

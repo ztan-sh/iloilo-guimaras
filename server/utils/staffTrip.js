@@ -66,10 +66,8 @@ const summarizeTrip = (trip, records) => {
     };
 };
 
-// Keep terminal fare calculation aligned with the existing passenger checkout.
-const terminalFare = (passengers, motorcycle) => ({
-    passengerFare: passengers * 40, motorcycleFare: motorcycle ? 150 : 0,
-    ppaFee: 65, requiredAmount: passengers * 40 + (motorcycle ? 150 : 0) + 65
-});
+// Terminal fares now come from admin pricing (utils/fares.js). This wrapper
+// keeps the old call shape working with the default fare list.
+const terminalFare = (passengers, motorcycle, prices) => require("./fares").walkInFare(passengers, motorcycle, prices);
 
 module.exports = { manilaDate, normalizeDate, normalizeTime, hasMotorcycle, belongsToTrip, summarizeTrip, terminalFare };

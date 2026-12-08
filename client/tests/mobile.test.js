@@ -21,19 +21,20 @@ test('mobile checkout requires matching staff approval and keeps configured fees
  const store=createOperationsStore();const d=draft();const id=store.requestID(person,samplePhoto,'Client booking');
  assert.match(bookingIssue(d,store.getSnapshot().requests,true),/Staff must approve/);
  store.decide(id,'approved');assert.equal(bookingIssue(d,store.getSnapshot().requests,true),'');
- const q=fareFor(d,store.getSnapshot(),true);assert.deepEqual([q.passengerFare,q.motorcycleFare,q.ppa,q.discount,q.total],[35,285,65,7,383]);
+ const q=fareFor(d,store.getSnapshot(),true);// Fare list: the motorcycle fare covers the driver, so a solo rider pays no seat and gets no seat discount.
+ assert.deepEqual([q.passengerFare,q.motorcycleFare,q.stampFee,q.ppa,q.discount,q.total],[0,285,5,65,0,355]);
  assert.match(bookingIssue({...d,people:[{...person,name:'Changed name'}]},store.getSnapshot().requests,true),/ID photo/);
- assert.equal(fareFor({...d,regularFare:true},store.getSnapshot(),true).total,390);
+ assert.equal(fareFor({...d,regularFare:true},store.getSnapshot(),true).total,355);
  assert.equal(bookingIssue(d,store.getSnapshot().requests,false),'');
  assert.match(bookingIssue({...d,regularFare:true},[],false),/Upload a clear ID photo/);
- assert.equal(fareFor(d,store.getSnapshot(),false).discount,7);
+ assert.equal(fareFor(d,store.getSnapshot(),false).discount,0);
 });
 test('big bike and standard motorcycles keep the configured fare and passenger limit', () => {
  const store = createOperationsStore();
  for (const motorcycleType of ['standard', 'big-bike']) {
   const d = { ...draft(), motorcycleType, people: [{ ...person, category:'Regular' }], regularFare:true };
   assert.equal(bookingIssue(d, [], false), '');
-  assert.equal(fareFor(d, store.getSnapshot(), false).total, motorcycleType === 'big-bike' ? 460 : 390);
+  assert.equal(fareFor(d, store.getSnapshot(), false).total, motorcycleType === 'big-bike' ? 425 : 355);
   assert.equal(rideLabel(d), motorcycleType === 'big-bike' ? 'Big bike' : 'Motorcycle');
   assert.match(bookingIssue({ ...d, people:Array.from({ length:4 }, (_, i) => ({ ...d.people[0], id:String(i) })) }), /3 with a motorcycle/);
  }
@@ -63,7 +64,7 @@ test('client updates are restricted to the account and its booking passengers',(
 test('profile completeness, age eligibility and vessel pricing are enforced',()=>{
  const store=createOperationsStore();const d=draft();assert.match(bookingIssue({...d,people:[{...person,age:''}],regularFare:true}),/name, age and gender/);
  store.savePrices('MV Felipe',{...DEFAULT_PRICES,solo:80,motorcycle:230,companion:160});
- assert.equal(fareFor({...d,trip:{...d.trip,vesselName:'MV Felipe'},regularFare:true},store.getSnapshot(),true).total,380);
- assert.equal(fareFor({...d,regularFare:true},store.getSnapshot(),true).total,390);
+ assert.equal(fareFor({...d,trip:{...d.trip,vesselName:'MV Felipe'},regularFare:true},store.getSnapshot(),true).total,300);
+ assert.equal(fareFor({...d,regularFare:true},store.getSnapshot(),true).total,355);
  assert.equal(accountPerson({id:'account',fullName:'A'}).age,'');
 });

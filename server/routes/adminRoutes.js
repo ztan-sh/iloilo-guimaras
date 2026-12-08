@@ -25,6 +25,8 @@ const {
 } = require("../controllers/adminController");
 
 const router = express.Router();
+const validateObjectIdParam = require("../middleware/validateObjectId");
+router.param("id", validateObjectIdParam);
 const adminRegisterLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 5, message: "Too many admin registration attempts. Please try again later." });
 const adminLoginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 8, message: "Too many admin sign-in attempts. Please try again later." });
 const adminResetRequestLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 5, message: "Too many password reset requests. Please try again later." });

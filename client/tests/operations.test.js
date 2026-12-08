@@ -7,11 +7,14 @@ import { createAdminPreviewApi } from "../src/pages/Admin/adminPreviewApi.js";
 test("discounts require matching individual IDs and exclude motorcycle and PPA charges", () => {
     const store = createOperationsStore();
     const [sarah, ana] = store.getSnapshot().requests.map(item => item.passenger);
-    assert.equal(quoteRide(DEFAULT_PRICES, [sarah, ana], true, store.getSnapshot().requests).total, 425);
+    // The first traveler drives: the motorcycle fare covers their seat. One rider seat is charged.
+    assert.equal(quoteRide(DEFAULT_PRICES, [sarah, ana], true, store.getSnapshot().requests).total, 390);
     assert.throws(() => store.decide("sample-missing-id", "approved"), /photo is required/);
     store.decide("sample-clear-id", "approved");
-    const quote = quoteRide(DEFAULT_PRICES, [sarah, ana], true, store.getSnapshot().requests);
-    assert.deepEqual([quote.passengerFare, quote.motorcycleFare, quote.discount, quote.ppa, quote.total], [70, 285, 7, 65, 418]);
+    // Sarah's approved ID discounts her seat when she rides behind Ana, not when she drives.
+    assert.equal(quoteRide(DEFAULT_PRICES, [sarah, ana], true, store.getSnapshot().requests).discount, 0);
+    const quote = quoteRide(DEFAULT_PRICES, [ana, sarah], true, store.getSnapshot().requests);
+    assert.deepEqual([quote.passengerFare, quote.motorcycleFare, quote.stampFee, quote.discount, quote.ppa, quote.total], [35, 285, 5, 7, 65, 383]);
     assert.equal(quoteRide(DEFAULT_PRICES, [{ ...sarah, name: "Different person" }], false, store.getSnapshot().requests).discount, 0);
     assert.equal(quoteRide(DEFAULT_PRICES, [sarah], false, store.getSnapshot().requests, true).total, 100);
     assert.equal(discountCategory({ ...sarah, category: "Regular", age: 60 }), "Senior");
