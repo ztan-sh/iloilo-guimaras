@@ -88,7 +88,6 @@ export default function Navbar({ onSectionSelect, treatment = 'on-dark' }) {
         {!nativeApp && portalOpen && <MobileDialog className="website-portal-dialog" title="Staff / Admin sign-in" onClose={closePortal}>
             <div className="website-portal-heading"><h2>Staff / Admin sign-in</h2><p>Choose your portal to sign in.</p></div>
             <div className="website-portal-choices"><Button orange onClick={() => navigate('/staff/login')}>Staff sign-in</Button><Button orange onClick={() => navigate('/admin/login')}>Admin sign-in</Button></div>
-            <button type="button" className="website-portal-back" onClick={closePortal}>Back to landing page</button>
         </MobileDialog>}
     </>;
 }
