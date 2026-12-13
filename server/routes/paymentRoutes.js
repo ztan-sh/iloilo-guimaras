@@ -368,6 +368,13 @@ router.post(
             };
             paymentProof = req.body.paymentProof;
 
+            // Only the two values the apps send are accepted. Pricing checks for
+            // exactly "Motorcycle", while capacity and staff screens match any text
+            // containing "motorcycle", so another spelling could skip the fare.
+            if (!["Motorcycle", "No Motorcycle"].includes(vehicleType)) {
+                return res.status(400).json({ success: false, message: "Choose whether you are bringing a motorcycle." });
+            }
+
             if (vehicleType === "Motorcycle" && motorcycleType && !["standard", "big-bike"].includes(motorcycleType)) {
                 return res.status(400).json({
                     success: false,
@@ -462,7 +469,10 @@ router.post(
                 : passengerCount === 1
                     ? [{ id: String(req.user.userId), name: passengerName, age: passengerAge, gender: passengerGender, category: req.body.passengerCategory || "Regular" }]
                     : [];
-            if (Array.isArray(passengerDetails) && passengerDetails.length && passengerDetails.length !== passengerCount) {
+            // Every traveler on a group booking needs a name, age and gender.
+            if (Array.isArray(passengerDetails)
+                ? (passengerDetails.length > 0 || passengerCount > 1) && passengerDetails.length !== passengerCount
+                : passengerCount > 1) {
                 return res.status(400).json({ success: false, message: "Provide complete details for every passenger." });
             }
             const normalizedPassengers = [];
@@ -620,11 +630,13 @@ router.post(
 
                             arrivalTime: schedule.arrivalTime || "",
 
-                            passengerName,
+                            // The primary passenger is the first validated traveler, not the
+                            // raw values from the request body.
+                            passengerName: normalizedPassengers[0]?.name || String(passengerName || "").trim().slice(0, 120),
 
-                            passengerAge,
+                            passengerAge: Number.isFinite(normalizedPassengers[0]?.age) ? normalizedPassengers[0].age : Number(passengerAge),
 
-                            passengerGender,
+                            passengerGender: normalizedPassengers[0]?.gender || String(passengerGender || "").trim().slice(0, 30),
 
                             passengers: passengerCount,
 

@@ -1,5 +1,5 @@
 const Booking = require("../models/Booking");
-const { calculateScheduleCapacity } = require("../controllers/ferryScheduleController");
+const { calculateScheduleCapacity, CAPACITY_BOOKING_FIELDS } = require("../controllers/ferryScheduleController");
 
 // Server-side availability rule for online checkout. It uses the same
 // calculation (and closure records) that the public schedule endpoint shows
@@ -12,7 +12,7 @@ const checkOnlineAvailability = async ({ schedule, passengerCount, motorcycle, s
         date: { $in: dateFormats },
         status: { $ne: "CANCELLED" },
         paymentStatus: { $ne: "REJECTED" }
-    }).session(session || null).lean();
+    }, CAPACITY_BOOKING_FIELDS).session(session || null).lean(); // only the fields the count needs
     const capacity = await calculateScheduleCapacity(schedule, dateBookings);
     if (capacity.manualClosed) return "Online booking is closed for this departure. Please choose another trip.";
     if (capacity.passengers + passengerCount > capacity.passengerCapacity) {

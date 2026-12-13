@@ -590,8 +590,11 @@ export default function MobileApp({ preview = false }) {
             }
         };
         loadNotifications();
-        const timer = window.setInterval(loadNotifications, 20000);
-        return () => { active = false; window.clearInterval(timer); };
+        // Poll only while the app is on screen, and catch up when it returns.
+        const timer = window.setInterval(() => { if (!document.hidden) loadNotifications(); }, 20000);
+        const onVisible = () => { if (!document.hidden) loadNotifications(); };
+        document.addEventListener('visibilitychange', onVisible);
+        return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
     }, [preview, publicPage, user.id, user._id]);
 
     // A payment can be verified while the passenger app is already open.
@@ -654,8 +657,11 @@ export default function MobileApp({ preview = false }) {
                 // Keep the last good list visible if a background refresh is interrupted.
             }
         };
-        const timer = setInterval(refreshSchedules, 30000);
-        return () => clearInterval(timer);
+        // Poll only while the app is on screen, and catch up when it returns.
+        const timer = setInterval(() => { if (!document.hidden) refreshSchedules(); }, 30000);
+        const onVisible = () => { if (!document.hidden) refreshSchedules(); };
+        document.addEventListener('visibilitychange', onVisible);
+        return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
     }, [preview, date, path, publicPage]);
 
     const ownBookings = preview

@@ -470,6 +470,10 @@ export function ClientBook() {
 }
 export function ClientPayment() {
     const c = useClient(); const d = c.draft; const [livePrices, setLivePrices] = useState(null); const [pricingLoading, setPricingLoading] = useState(false); const [method, setMethod] = useState(c.preview ? 'GCash' : 'Maya'); const [receipt, setReceipt] = useState(null); const [submitting, setSubmitting] = useState(false); const reference = useRef(`GG-${createId().slice(0, 12).toUpperCase()}`); const inFlight = useRef(false);
+    // A retry after a failed or interrupted submit reuses the receipt already
+    // uploaded, so the server recognises it and returns the same booking
+    // instead of creating a duplicate.
+    const uploadedReceipt = useRef({ file: null, upload: null });
     useEffect(() => { let cancelled = false; if (!d?.trip?.vesselName || c.preview) { setLivePrices(null); return; } setPricingLoading(true); c.request(`/pricing/public?vesselName=${encodeURIComponent(d.trip.vesselName)}`).then(result => { if (!cancelled) setLivePrices(result.prices); }).catch(error => { if (!cancelled) c.setError(error.message || 'Unable to load current fares.'); }).finally(() => { if (!cancelled) setPricingLoading(false); }); return () => { cancelled = true; }; }, [d?.trip?.vesselName, c.preview]);
     if (!d) return <main className="ggo-page"><Header title="Payment" description="Choose a crossing before payment." /><Button onClick={() => c.go('schedule')}>View schedules</Button></main>;
     const fare = fareFor(d, c.operations, c.preview, livePrices);
@@ -485,7 +489,8 @@ export function ClientPayment() {
         } else {
             if (!receipt) throw new Error('Upload your payment receipt before submitting.');
             if (!['image/jpeg', 'image/png'].includes(receipt.type) || receipt.size > 5 * 1024 * 1024) throw new Error('Use a JPG or PNG payment receipt smaller than 5 MB.');
-            const form = new FormData(); form.append('paymentProof', receipt); const upload = await c.request('/payment/upload-proof', { method: 'POST', body: form });
+            let upload = uploadedReceipt.current.file === receipt ? uploadedReceipt.current.upload : null;
+            if (!upload) { const form = new FormData(); form.append('paymentProof', receipt); upload = await c.request('/payment/upload-proof', { method: 'POST', body: form }); uploadedReceipt.current = { file: receipt, upload }; }
             const result = await c.request('/payment/create-booking', { method: 'POST', body: { ...b, paymentMethod: 'Maya / QRPh', paymentProof: { fileName: upload.file.filename, originalName: upload.file.originalName, fileType: upload.file.mimetype, fileSize: upload.file.size, url: upload.file.url } } });
             saved = result.booking; c.setBookings(prev => [...prev, saved]);
         }

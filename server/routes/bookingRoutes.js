@@ -297,13 +297,19 @@ router.put("/:id/cancel", adminAuth, async (req, res) => {
         if (!reason) return res.status(400).json({ message: "A cancellation reason is required." });
         if (reason.length > 1000) return res.status(400).json({ message: "The cancellation reason must be 1,000 characters or fewer." });
 
-        const booking = await Booking.findById(req.params.id);
-        if (!booking) return res.status(404).json({ message: "Booking not found." });
-        if (booking.status === "CANCELLED") return res.status(409).json({ message: "This booking is already cancelled." });
-
-        booking.status = "CANCELLED";
-        // Keep the reason on the record where the schema supports it; notification is the source of passenger-facing reason.
-        await booking.save();
+        // One atomic update: two admins (or the expiry job) cancelling at the
+        // same moment cannot both succeed and send two notifications.
+        const booking = await Booking.findOneAndUpdate(
+            { _id: req.params.id, status: { $ne: "CANCELLED" } },
+            { $set: { status: "CANCELLED" } },
+            { new: true }
+        );
+        if (!booking) {
+            const exists = await Booking.exists({ _id: req.params.id });
+            return exists
+                ? res.status(409).json({ message: "This booking is already cancelled." })
+                : res.status(404).json({ message: "Booking not found." });
+        }
 
         let notificationCreated = false;
         if (booking.userId) {

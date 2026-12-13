@@ -11,7 +11,10 @@ router.get("/", protect, async (req, res) => {
     try {
         const notifications = await Notification.find({
             userId: req.user.userId
-        }).sort({ createdAt: -1 }).lean();
+        }).sort({ createdAt: -1 })
+            // The app polls this list; return the newest 100, not the whole history.
+            .limit(100)
+            .lean();
 
         res.json({
             success: true,

@@ -1,8 +1,10 @@
-import React, { useEffect } from "react";
+import React, { Suspense, lazy, useEffect } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import AppErrorBoundary from "./components/common/AppErrorBoundary";
 
-import Trips from "./pages/Trips";
+// The legacy trips page, admin and staff screens load on demand, so the
+// passenger app and landing page no longer download their code up front.
+const Trips = lazy(() => import("./pages/Trips"));
 
 import MobileApp from "./pages/passenger/mobile/MobileState";
 import { ClientLogin, ClientRegister, ClientReset } from "./pages/passenger/mobile/MobileAuth";
@@ -14,15 +16,23 @@ import LandingPage from "./pages/public/LandingPage";
 import GetApp from "./pages/public/GetApp";
 import NotFound from "./pages/public/NotFound";
 
-import AdminRegister from "./pages/Admin/AdminRegister";
-import AdminLogin from "./pages/Admin/AdminLogin";
-import { AdminForgotPassword, AdminResetPassword } from "./pages/Admin/AdminPasswordRecovery";
-import AdminWorkspace from "./pages/Admin/AdminWorkspace";
-import AdminPreview from "./pages/Admin/AdminPreview";
+// Styles of the on-demand admin and staff screens stay in the main stylesheet,
+// in their original order, so every page looks exactly as before.
+import "./pages/Staff/Staff.css";
+import "@fontsource-variable/geist";
+import "./pages/Admin/AdminDesktop.css";
+import "./pages/Admin/PaymentVerification.css";
+import "./components/operations/Operations.css";
+const AdminRegister = lazy(() => import("./pages/Admin/AdminRegister"));
+const AdminLogin = lazy(() => import("./pages/Admin/AdminLogin"));
+const AdminForgotPassword = lazy(() => import("./pages/Admin/AdminPasswordRecovery").then(module => ({ default: module.AdminForgotPassword })));
+const AdminResetPassword = lazy(() => import("./pages/Admin/AdminPasswordRecovery").then(module => ({ default: module.AdminResetPassword })));
+const AdminWorkspace = lazy(() => import("./pages/Admin/AdminWorkspace"));
+const AdminPreview = lazy(() => import("./pages/Admin/AdminPreview"));
 
-import StaffLogin from "./pages/Staff/StaffLogin";
-import StaffWorkspace from "./pages/Staff/StaffWorkspace";
-import StaffPreview from "./pages/Staff/StaffPreview";
+const StaffLogin = lazy(() => import("./pages/Staff/StaffLogin"));
+const StaffWorkspace = lazy(() => import("./pages/Staff/StaffWorkspace"));
+const StaffPreview = lazy(() => import("./pages/Staff/StaffPreview"));
 
 const testingAPK = import.meta.env.VITE_TEST_APK === "true";
 const previewHost = import.meta.env.DEV || testingAPK
@@ -62,6 +72,7 @@ function ClientLoginEntry() {
 function App() {
     return (
         <AppErrorBoundary>
+            <Suspense fallback={null}>
             <Routes>
 
             {/* =========================================
@@ -155,6 +166,7 @@ function App() {
             <Route path="*" element={<NotFound />} />
 
             </Routes>
+            </Suspense>
         </AppErrorBoundary>
     );
 }

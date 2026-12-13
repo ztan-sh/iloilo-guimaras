@@ -100,14 +100,10 @@ export function ClientProfile() {
     const c = useClient();
     const navigate = useNavigate();
 
+    // Errors from logout still reach the caller exactly as before.
     const handleLogout = async () => {
-        try {
-            await c.logout();
-            navigate('/', { replace: true });
-        } catch (error) {
-            // Keep the existing logout error handling/state behavior.
-            throw error;
-        }
+        await c.logout();
+        navigate('/', { replace: true });
     };
 
     const [saving, setSaving] = useState(false);

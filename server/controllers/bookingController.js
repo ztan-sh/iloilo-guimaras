@@ -3,6 +3,7 @@ const Booking = require("../models/Booking");
 const FerrySchedule = require("../models/FerrySchedule");
 const FerryClosure = require("../models/FerryClosure");
 const User = require("../models/User");
+const { manilaDate } = require("../utils/staffTrip");
 const Notification = require("../models/Notification");
 const { recordActivity } = require("../utils/activityAudit");
 
@@ -186,7 +187,10 @@ const getAllBookings = async (req, res) => {
             await Booking.find()
                 .sort({
                     createdAt: -1
-                });
+                })
+                // Plain objects: the admin workspace polls this list, and
+                // full Mongoose documents made every refresh slower.
+                .lean();
 
         return res.status(200).json({
             success: true,
@@ -223,7 +227,8 @@ const getPendingPayments = async (req, res) => {
             })
             .sort({
                 createdAt: -1
-            });
+            })
+            .lean();
 
         return res.status(200).json({
             success: true,
@@ -260,7 +265,8 @@ const getVerifiedPayments = async (req, res) => {
             })
             .sort({
                 updatedAt: -1
-            });
+            })
+            .lean();
 
         return res.status(200).json({
             success: true,
@@ -604,11 +610,11 @@ const getBookingCapacity = async (req, res) => {
         // DATE
         // =====================================================
 
-        const requestedDate =
-            req.query.date ||
-            new Date()
-                .toISOString()
-                .split("T")[0];
+        // Philippine date by default (toISOString() gave the UTC date, which
+        // is yesterday before 8 AM in Manila). Only YYYY-MM-DD is accepted.
+        const requestedDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || ""))
+            ? String(req.query.date)
+            : manilaDate();
 
 
         // =====================================================
@@ -737,8 +743,19 @@ const getBookingCapacity = async (req, res) => {
         //
         // =====================================================
 
+        // This route is public, so it must only read the requested day's
+        // bookings. It previously loaded every booking in the database on
+        // every call. Legacy slash-formatted dates are still matched.
+        const [requestedYear, requestedMonth, requestedDay] = requestedDate.split("-");
         const bookings =
             await Booking.find({
+                date: {
+                    $in: [
+                        requestedDate,
+                        `${Number(requestedMonth)}/${Number(requestedDay)}/${requestedYear}`,
+                        `${requestedMonth}/${requestedDay}/${requestedYear}`
+                    ]
+                },
 
                 status: {
                     $ne:
@@ -1352,7 +1369,7 @@ const verifyPayment = async (req, res) => {
                 { $inc: { queueCounter: 1 } },
                 { new: true }
             );
-            if (schedule) queueNumber = `MT-${schedule.queueCounter}`;
+            if (schedule) queueNumber = `MT-${String(schedule.queueCounter).padStart(2, "0")}`;
         }
 
         // =================================================

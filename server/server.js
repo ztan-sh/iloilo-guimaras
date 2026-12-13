@@ -1,3 +1,6 @@
+// Load .env before any route or service module reads process.env.
+require("dotenv").config();
+
 const dns = require("dns");
 
 dns.setServers([

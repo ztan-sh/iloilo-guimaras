@@ -14,18 +14,18 @@ import {
     
 } from "react-icons/fi";
 
-import heroImage from "../../assets/Landing/hero.png";
+import heroImage from "../../assets/Landing/hero.webp";
 import heroBoatImage from "../../assets/Landing/hero-boat.png";
-import aboutBeachImage from "../../assets/Landing/about-beach.png";
-import aboutRocksImage from "../../assets/Landing/about-rocks.png";
-import aboutTicketBoothImage from "../../assets/Landing/about-ticket-booth.png";
-import destinationAerialImage from "../../assets/Landing/destination-aerial.png";
-import experienceBox1Image from "../../assets/Landing/experience-box-1.png";
-import experienceBox2Image from "../../assets/Landing/experience-box-2.png";
-import howItWorksImage from "../../assets/Landing/how-it-works.png";
+import aboutBeachImage from "../../assets/Landing/about-beach.webp";
+import aboutRocksImage from "../../assets/Landing/about-rocks.webp";
+import aboutTicketBoothImage from "../../assets/Landing/about-ticket-booth.webp";
+import destinationAerialImage from "../../assets/Landing/destination-aerial.webp";
+import experienceBox1Image from "../../assets/Landing/experience-box-1.webp";
+import experienceBox2Image from "../../assets/Landing/experience-box-2.webp";
+import howItWorksImage from "../../assets/Landing/how-it-works.webp";
 import sailboatImage from "../../assets/Landing/sailboat.png";
-import travelCard1Image from "../../assets/Landing/travel-card-1.png";
-import travelCard2Image from "../../assets/Landing/travel-card-2.png";
+import travelCard1Image from "../../assets/Landing/travel-card-1.webp";
+import travelCard2Image from "../../assets/Landing/travel-card-2.webp";
 import travelCard3Image from "../../assets/Landing/travel-card-3.png";
 
 const images = {

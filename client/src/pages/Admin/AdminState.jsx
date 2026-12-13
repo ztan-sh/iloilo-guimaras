@@ -16,10 +16,16 @@ export function AdminState({ children }) {
     const [data, setData] = useState({ schedules: [], bookings: [], events: [], admin: null, loading: true, error: "" });
     const workspaceLoading = useRef(true);
     useEffect(() => {
+        // Skip background refreshes while the tab is hidden, and refresh as
+        // soon as the admin comes back, so the data on screen is still current.
         const timer = setInterval(() => {
-            if (!workspaceLoading.current) setVersion(current => current + 1);
+            if (!workspaceLoading.current && !document.hidden) setVersion(current => current + 1);
         }, 10000);
-        return () => clearInterval(timer);
+        const onVisible = () => {
+            if (!document.hidden && !workspaceLoading.current) setVersion(current => current + 1);
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        return () => { clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
     }, []);
     useEffect(() => {
         const controller = new AbortController();

@@ -1072,5 +1072,6 @@ module.exports = {
     updateSchedule,
     deleteSchedule,
     resetSchedulesForDate,
-    calculateScheduleCapacity
+    calculateScheduleCapacity,
+    CAPACITY_BOOKING_FIELDS
 };
