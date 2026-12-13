@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /staff
+Disallow: /preview
+
+Sitemap: https://iloilo-guimaras.vercel.app/sitemap.xml

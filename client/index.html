@@ -4,6 +4,31 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Iloilo - Guimaras Ferry Ticketing</title>
+    <meta name="description" content="Book Iloilo to Guimaras ferry tickets online with GuimarasGo. Check departure schedules, pay with Maya or QRPh, and board with a QR ticket." />
+    <meta name="theme-color" content="#07353d" />
+    <link rel="canonical" href="https://iloilo-guimaras.vercel.app/" />
+
+    <!-- Start downloading the landing photo before the app code runs. Only on
+         the landing page, and the phone or desktop copy that the CSS will use. -->
+    <script>
+      if (location.pathname === "/") {
+        var heroLink = document.createElement("link");
+        heroLink.rel = "preload";
+        heroLink.as = "image";
+        heroLink.type = "image/webp";
+        heroLink.href = matchMedia("(max-width: 768px)").matches
+          ? "/images/landing/hero-mobile.webp"
+          : "/images/landing/hero-desktop.webp";
+        heroLink.setAttribute("fetchpriority", "high");
+        document.head.appendChild(heroLink);
+      }
+    </script>
+
+    <!-- Landing page fonts: connect early, and load without blocking the first paint. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,500;1,600&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,500;1,600&display=swap" /></noscript>
   </head>
 
   <body>

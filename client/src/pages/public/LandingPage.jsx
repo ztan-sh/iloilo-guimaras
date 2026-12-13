@@ -14,7 +14,6 @@ import {
     
 } from "react-icons/fi";
 
-import heroImage from "../../assets/Landing/hero.webp";
 import heroBoatImage from "../../assets/Landing/hero-boat.png";
 import aboutBeachImage from "../../assets/Landing/about-beach.webp";
 import aboutRocksImage from "../../assets/Landing/about-rocks.webp";
@@ -29,7 +28,10 @@ import travelCard2Image from "../../assets/Landing/travel-card-2.webp";
 import travelCard3Image from "../../assets/Landing/travel-card-3.png";
 
 const images = {
-    hero: heroImage,
+    // Served from /public with a fixed name so index.html can preload it
+    // before the app code runs (it is the largest thing on the first screen).
+    hero: "/images/landing/hero-desktop.webp",
+    heroMobile: "/images/landing/hero-mobile.webp",
     rocks: aboutRocksImage,
     traveler: travelCard3Image,
     starfish: travelCard1Image,
@@ -109,6 +111,28 @@ const LandingPage = () => {
 
     const isNativeApp = Capacitor.isNativePlatform();
 
+    // Photos further down the page start downloading once the first screen
+    // (with its hero photo) has finished loading, so they do not slow it down.
+    // The page looks the same: these sections are below the fold by then.
+    const [belowFoldReady, setBelowFoldReady] = useState(false);
+    useEffect(() => {
+        if (belowFoldReady) return undefined;
+        let delay;
+        const ready = () => setBelowFoldReady(true);
+        // A short pause after "load" lets the first screen paint before the
+        // other photos start sharing the connection.
+        const afterLoad = () => { delay = window.setTimeout(ready, 1200); };
+        if (document.readyState === "complete") afterLoad();
+        else window.addEventListener("load", afterLoad, { once: true });
+        // Fallback in case the load event is slow (for example a stalled font).
+        const fallback = window.setTimeout(ready, 5000);
+        return () => {
+            window.removeEventListener("load", afterLoad);
+            window.clearTimeout(delay);
+            window.clearTimeout(fallback);
+        };
+    }, [belowFoldReady]);
+
     useEffect(() => {
         document.documentElement.style.scrollBehavior = "smooth";
 
@@ -137,7 +161,6 @@ const LandingPage = () => {
     return (
         <>
             <style>{`
-                @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,500;1,600&display=swap');
 
                 :root {
                     --gg-orange: #ff8a1f;
@@ -245,6 +268,26 @@ const LandingPage = () => {
                             rgba(0, 0, 0, 0.60) 100%
                         ),
                         url("${images.hero}") center / cover no-repeat;
+                }
+
+                /* Phones get a smaller copy of the same hero photo (same crop). */
+                @media (max-width: 768px) {
+                    .gg-hero::before {
+                        background:
+                            linear-gradient(
+                                90deg,
+                                rgba(3, 25, 30, 0.82) 0%,
+                                rgba(3, 25, 30, 0.42) 42%,
+                                rgba(3, 25, 30, 0.20) 100%
+                            ),
+                            linear-gradient(
+                                180deg,
+                                rgba(0, 0, 0, 0.20) 0%,
+                                rgba(0, 0, 0, 0.05) 45%,
+                                rgba(0, 0, 0, 0.60) 100%
+                            ),
+                            url("${images.heroMobile}") center / cover no-repeat;
+                    }
                 }
 
                 .gg-hero::after {
@@ -708,7 +751,7 @@ const LandingPage = () => {
                     overflow: hidden;
                 }
 
-                .gg-cta::before {
+                .gg-media-ready .gg-cta::before {
                     content: "";
                     position: absolute;
                     inset: 0;
@@ -1280,6 +1323,9 @@ const LandingPage = () => {
 
                 .gg-phone-hero {
                     height: 105px;
+                }
+
+                .gg-media-ready .gg-phone-hero {
                     background: url("${images.rocks}") center / cover no-repeat;
                 }
 
@@ -1802,7 +1848,7 @@ const LandingPage = () => {
 
             `}</style>
 
-            <main className="gg-page">
+            <main className={belowFoldReady ? "gg-page gg-media-ready" : "gg-page"}>
                 {/* =========================
                     HERO
                 ========================= */}
@@ -1901,7 +1947,7 @@ const LandingPage = () => {
                         </div>
 
                         <div className="gg-how-image">
-                            <img src={images.dock} alt="Ferry arriving at the dock" />
+                            <img src={belowFoldReady ? images.dock : undefined} alt="Ferry arriving at the dock" loading="lazy" decoding="async" />
                         </div>
 
                         <div className="gg-how-timeline">
@@ -2039,7 +2085,7 @@ const LandingPage = () => {
                                 <div className="gg-phone-screen">
                                     <div
                                         className="gg-phone-hero"
-                                        style={{ backgroundImage: `url("${images.aerialBeach}")` }}
+                                        style={belowFoldReady ? { backgroundImage: `url("${images.aerialBeach}")` } : undefined}
                                     />
                                     <div className="gg-phone-body">
                                         <div className="phone-chip" />
@@ -2071,7 +2117,7 @@ const LandingPage = () => {
                                     aria-label="GuimarasGo logo on the landing page"
                                     disabled
                                 >
-                                    <img src="/images/guimarasgo-logo.png" alt="GuimarasGo" />
+                                    <img src="/images/guimarasgo-logo.png" alt="GuimarasGo" loading="lazy" decoding="async" />
                                 </button>
                                 <p>
                                     A digital ferry ticketing experience for travel

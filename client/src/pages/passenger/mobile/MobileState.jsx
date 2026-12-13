@@ -127,7 +127,13 @@ const warmUpApi = () => {
         // Never block the app on the wake-up request.
     }
 };
-warmUpApi();
+// On the website, wait until the first screen has loaded so the wake-up call
+// does not compete with it. The server still starts booting within a second.
+if (typeof document !== 'undefined' && document.readyState !== 'complete') {
+    window.addEventListener('load', () => window.setTimeout(warmUpApi, 1500), { once: true });
+} else {
+    warmUpApi();
+}
 
 const readJSON = (storage, key, fallback = null) => {
     try {

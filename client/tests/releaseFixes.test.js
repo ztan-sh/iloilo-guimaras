@@ -19,8 +19,7 @@ test('PASS: admin, staff and legacy trip screens are loaded on demand', () => {
     assert.match(app, /<Suspense fallback=\{null\}>/);
 });
 
-test('PASS: passenger and landing screens stay in the main bundle (no loading delay)', () => {
-    assert.match(app, /^import MobileApp from "\.\/pages\/passenger\/mobile\/MobileState";/m);
+test('PASS: the landing page stays in the main bundle (no loading delay)', () => {
     assert.match(app, /^import LandingPage from "\.\/pages\/public\/LandingPage";/m);
 });
 
@@ -33,7 +32,7 @@ test('PASS: admin and staff styles keep their original place in the main stylesh
 
 test('PASS: landing photos are compressed WebP files under 1.5 MB each', () => {
     const photos = [...landing.matchAll(/from "\.\.\/\.\.\/assets\/Landing\/([^"]+)"/g)].map(match => match[1]);
-    assert.ok(photos.length >= 10);
+    assert.ok(photos.length >= 9);
     for (const name of photos) {
         const file = new URL(`../src/assets/Landing/${name}`, import.meta.url);
         assert.ok(existsSync(file), `${name} exists`);
@@ -68,4 +67,43 @@ test('PASS: the website sends basic security headers', () => {
     assert.equal(headers['X-Frame-Options'], 'DENY');
     assert.equal(headers['Referrer-Policy'], 'strict-origin-when-cross-origin');
     assert.match(headers['Permissions-Policy'], /camera=\(self\)/, 'the staff QR scanner keeps camera access');
+});
+
+test('PASS: the landing hero is preloaded, with a smaller copy for phones', () => {
+    const html = read('index.html');
+    assert.match(html, /location\.pathname === "\/"/, 'preload only on the landing page');
+    assert.match(html, /hero-mobile\.webp/);
+    assert.match(html, /hero-desktop\.webp/);
+    assert.match(html, /\(max-width: 768px\)/);
+    assert.match(landing, /@media \(max-width: 768px\)/, 'CSS uses the same breakpoint as the preload');
+    for (const name of ['hero-mobile.webp', 'hero-desktop.webp']) {
+        const size = statSync(new URL(`../public/images/landing/${name}`, import.meta.url)).size;
+        assert.ok(size > 0 && size < 700 * 1024, `${name} is ${size} bytes`);
+    }
+});
+
+test('PASS: fonts load without blocking the first paint', () => {
+    const html = read('index.html');
+    assert.doesNotMatch(landing, /@import url\('https:\/\/fonts\.googleapis/);
+    assert.match(html, /rel="preconnect" href="https:\/\/fonts\.gstatic\.com"/);
+    assert.match(html, /rel="preload" as="style"[^>]+onload="this\.onload=null;this\.rel='stylesheet'"/);
+});
+
+test('PASS: below-the-fold landing photos wait until the first screen has loaded', () => {
+    assert.match(landing, /\.gg-media-ready \.gg-cta::before/);
+    assert.match(landing, /src=\{belowFoldReady \? images\.dock : undefined\}/);
+});
+
+test('PASS: SEO basics are in place (description, robots.txt, sitemap)', () => {
+    const html = read('index.html');
+    const description = html.match(/<meta name="description" content="([^"]+)"/);
+    assert.ok(description && description[1].length >= 50 && description[1].length <= 160);
+    assert.match(read('public/robots.txt'), /^User-agent: \*/m);
+    assert.match(read('public/robots.txt'), /Sitemap: https:\/\/iloilo-guimaras\.vercel\.app\/sitemap\.xml/);
+    assert.match(read('public/sitemap.xml'), /<loc>https:\/\/iloilo-guimaras\.vercel\.app\/<\/loc>/);
+});
+
+test('PASS: passenger screens are loaded on demand, but their styles stay in the main stylesheet', () => {
+    assert.match(app, /const MobileApp = lazy\(loadMobileState\);/);
+    assert.match(app, /^import "\.\/pages\/passenger\/mobile\/Mobile\.css";/m);
 });

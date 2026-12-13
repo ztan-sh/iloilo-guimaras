@@ -6,11 +6,35 @@ import AppErrorBoundary from "./components/common/AppErrorBoundary";
 // passenger app and landing page no longer download their code up front.
 const Trips = lazy(() => import("./pages/Trips"));
 
-import MobileApp from "./pages/passenger/mobile/MobileState";
-import { ClientLogin, ClientRegister, ClientReset } from "./pages/passenger/mobile/MobileAuth";
-import { ClientDashboard, ClientSchedule, ClientBook, ClientPayment, ClientID } from "./pages/passenger/mobile/MobileBooking";
-import { ClientHistory, ClientConfirmation, ClientPass, ClientProfile, ClientEditProfile, ClientLanguage, ClientNotifications, ClientAge, ClientGender } from "./pages/passenger/mobile/MobileAccount";
-import ClientSplash from "./pages/passenger/mobile/MobileSplash";
+// Passenger app screens also load on demand, so the public landing page
+// only downloads the code it shows. The stylesheets stay in the main bundle
+// in their original order (see below), so nothing looks different.
+const lazyNamed = (load, name) => lazy(() => load().then(module => ({ default: module[name] })));
+const loadMobileState = () => import("./pages/passenger/mobile/MobileState");
+const loadMobileAuth = () => import("./pages/passenger/mobile/MobileAuth");
+const loadMobileBooking = () => import("./pages/passenger/mobile/MobileBooking");
+const loadMobileAccount = () => import("./pages/passenger/mobile/MobileAccount");
+const MobileApp = lazy(loadMobileState);
+const ClientLogin = lazyNamed(loadMobileAuth, "ClientLogin");
+const ClientRegister = lazyNamed(loadMobileAuth, "ClientRegister");
+const ClientReset = lazyNamed(loadMobileAuth, "ClientReset");
+const ClientDashboard = lazyNamed(loadMobileBooking, "ClientDashboard");
+const ClientSchedule = lazyNamed(loadMobileBooking, "ClientSchedule");
+const ClientBook = lazyNamed(loadMobileBooking, "ClientBook");
+const ClientPayment = lazyNamed(loadMobileBooking, "ClientPayment");
+const ClientID = lazyNamed(loadMobileBooking, "ClientID");
+const ClientHistory = lazyNamed(loadMobileAccount, "ClientHistory");
+const ClientConfirmation = lazyNamed(loadMobileAccount, "ClientConfirmation");
+const ClientPass = lazyNamed(loadMobileAccount, "ClientPass");
+const ClientProfile = lazyNamed(loadMobileAccount, "ClientProfile");
+const ClientEditProfile = lazyNamed(loadMobileAccount, "ClientEditProfile");
+const ClientLanguage = lazyNamed(loadMobileAccount, "ClientLanguage");
+const ClientNotifications = lazyNamed(loadMobileAccount, "ClientNotifications");
+const ClientAge = lazyNamed(loadMobileAccount, "ClientAge");
+const ClientGender = lazyNamed(loadMobileAccount, "ClientGender");
+const ClientSplash = lazy(() => import("./pages/passenger/mobile/MobileSplash"));
+import "./pages/passenger/mobile/Mobile.css";
+import "./pages/passenger/mobile/MobileSplash.css";
 
 import LandingPage from "./pages/public/LandingPage";
 import GetApp from "./pages/public/GetApp";
