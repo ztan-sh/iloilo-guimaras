@@ -4,6 +4,7 @@ const FerrySchedule = require("../models/FerrySchedule");
 const Notification = require("../models/Notification");
 const { manilaDate, belongsToTrip } = require("../utils/staffTrip");
 const { recordActivity } = require("../utils/activityAudit");
+const { readBoardingPassQr, matchesBooking, isSignedBoardingPass } = require("../utils/boardingPass");
 
 const getBookingByReferenceForStaff = async (req, res) => {
     try {
@@ -17,10 +18,46 @@ const getBookingByReferenceForStaff = async (req, res) => {
             action: "Scanned ticket", summary: `${req.staff.name} scanned ${booking.bookingReference} for ${booking.passengerName}`,
             entityType: "ticket", entityId: booking._id, subject: booking.bookingReference,
             details: { passengerName: booking.passengerName, vesselName: booking.vesselName || booking.ferryName || "", route: `${booking.origin || ""} → ${booking.destination || ""}`, date: booking.date || "", departureTime: booking.departureTime || booking.time || "" } });
-        res.json({ success: true, booking });
+        res.json({ success: true, verification: "manual", booking });
     } catch (error) {
         console.error("Staff ticket lookup error:", error);
         res.status(500).json({ success: false, message: "Unable to retrieve booking information." });
+    }
+};
+
+// Staff scans a signed boarding pass QR code.
+// The server checks the HMAC-SHA256 signature first, then finds the ticket by its
+// UUID and confirms that the signed trip, departure time and passenger still
+// match the booking. Only then is the booking shown to staff.
+const verifyBoardingPassQrForStaff = async (req, res) => {
+    const qr = typeof req.body?.qr === "string" ? req.body.qr.trim() : "";
+    const audit = (action, summary, extra = {}) => recordActivity({ req, actorRole: "staff", actorId: req.staff.staffId, actorName: req.staff.name, actorEmail: req.staff.email,
+        action, summary, entityType: "ticket", ...extra });
+    try {
+        if (!qr || qr.length > 300 || !isSignedBoardingPass(qr)) {
+            return res.status(400).json({ success: false, code: "UNSIGNED_QR", message: "This QR code is not a signed GuimarasGo boarding pass. Ask the passenger to open the boarding pass in the app, or type the booking reference to check it manually." });
+        }
+        const decoded = readBoardingPassQr(qr);
+        if (!decoded.valid) {
+            await audit("Rejected forged ticket QR", `${req.staff.name} scanned a boarding pass QR with an invalid signature`, { subject: "Invalid QR signature" });
+            return res.status(400).json({ success: false, code: "INVALID_SIGNATURE", message: "Invalid boarding pass. The QR code's security signature does not match, so it may have been altered or copied from a fake ticket. Do not board this passenger." });
+        }
+        const booking = await Booking.findOne({ ticketUuid: decoded.ticketUuid });
+        if (!booking) {
+            await audit("Ticket lookup unsuccessful", `${req.staff.name} scanned a signed boarding pass for a ticket that no longer exists`, { subject: decoded.ticketUuid });
+            return res.status(404).json({ success: false, code: "NOT_FOUND", message: "Ticket not found. This boarding pass is no longer valid." });
+        }
+        if (!matchesBooking(decoded, booking)) {
+            await audit("Rejected outdated ticket QR", `${req.staff.name} scanned an outdated boarding pass for ${booking.bookingReference}`, { entityId: booking._id, subject: booking.bookingReference });
+            return res.status(409).json({ success: false, code: "OUTDATED_QR", message: "This boarding pass is out of date: the trip, departure time or passenger changed after it was issued. Ask the passenger to refresh the boarding pass in the app." });
+        }
+        await audit("Scanned ticket", `${req.staff.name} scanned the signed boarding pass ${booking.bookingReference} for ${booking.passengerName}`, {
+            entityId: booking._id, subject: booking.bookingReference,
+            details: { passengerName: booking.passengerName, vesselName: booking.vesselName || booking.ferryName || "", route: `${booking.origin || ""} → ${booking.destination || ""}`, date: booking.date || "", departureTime: booking.departureTime || booking.time || "", verification: "Signed QR (HMAC-SHA256)" } });
+        res.json({ success: true, verification: "signed-qr", booking });
+    } catch (error) {
+        console.error("Staff boarding pass verification error:", error);
+        res.status(500).json({ success: false, message: "Unable to verify this boarding pass." });
     }
 };
 
@@ -150,4 +187,4 @@ const getBoardingStatistics = async (req, res) => {
     }
 };
 
-module.exports = { getBookingByReferenceForStaff, verifyBoarding, timeOutBooking, rejectBoarding, getTodayBoardingBookings, getBoardingStatistics };
+module.exports = { getBookingByReferenceForStaff, verifyBoardingPassQrForStaff, verifyBoarding, timeOutBooking, rejectBoarding, getTodayBoardingBookings, getBoardingStatistics };

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 import "./PaymentVerification.css";
+import { getSessionToken } from "../../services/secureSession";
 
 // Accept either an API origin or a base URL ending in /api. This component
 // appends /api to its requests, so normalize to the server origin here.
@@ -84,7 +85,7 @@ const PaymentVerification = ({ onPendingCountChange }) => {
     // Browser admin sessions use HttpOnly cookies. Only native clients need
     // the bearer token returned by the mobile login flow.
     const token = nativeClient
-        ? localStorage.getItem("adminToken") || sessionStorage.getItem("adminToken") || ""
+        ? getSessionToken("adminToken")
         : "";
 
     /* =========================================================

@@ -18,6 +18,7 @@ import { useOperations } from "../../components/operations/useOperations";
 import "../Staff/Staff.css";
 import "./AdminDesktop.css";
 import "../../components/operations/Operations.css";
+import { clearSessionToken, getSessionToken } from "../../services/secureSession";
 
 const destinations = [
     ["overview", "Overview", "home", "Operations overview", "Monitor paid tickets, capacity and boarding for the selected trip."],
@@ -52,10 +53,8 @@ function AdminShell() {
     const logout = () => {
         if (!preview) {
             state.api.post("/admin/logout").catch(() => {});
-            for (const storage of [localStorage, sessionStorage]) {
-                storage.removeItem("adminToken");
-                storage.removeItem("adminData");
-            }
+            clearSessionToken("adminToken");
+            for (const storage of [localStorage, sessionStorage]) storage.removeItem("adminData");
         }
         navigate("/", { replace: true });
     };
@@ -107,7 +106,7 @@ function AdminShell() {
 
 export default function AdminWorkspace() {
     const { preview, basePath } = useAdminFlow();
-    const token = localStorage.getItem("adminToken") || sessionStorage.getItem("adminToken");
+    const token = getSessionToken("adminToken");
     const adminProfile = localStorage.getItem("adminData") || sessionStorage.getItem("adminData");
     if (!preview && (!token && !adminProfile || Capacitor.isNativePlatform() && !token)) return <Navigate to={`${basePath}/login`} replace />;
     return <AdminState><AdminShell /></AdminState>;

@@ -26,6 +26,7 @@ router.put("/discount-requests/:id", staffAuth, decideRequest);
 
 const {
     getBookingByReferenceForStaff,
+    verifyBoardingPassQrForStaff,
     verifyBoarding,
     timeOutBooking,
     rejectBoarding,
@@ -48,6 +49,25 @@ router.get(
     "/bookings/reference/:bookingReference",
     staffAuth,
     getBookingByReferenceForStaff
+);
+
+
+// =========================================================
+// STAFF SIGNED QR CHECK
+// =========================================================
+//
+// POST /api/staff/bookings/verify-qr   { qr: "GGO1|..." }
+//
+// Checks the boarding pass HMAC-SHA256 signature before the
+// ticket is shown. Manual reference lookup above stays for
+// tickets typed in by staff.
+//
+// =========================================================
+
+router.post(
+    "/bookings/verify-qr",
+    staffAuth,
+    verifyBoardingPassQrForStaff
 );
 
 

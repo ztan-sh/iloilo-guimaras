@@ -5,6 +5,7 @@
 import axios from "axios";
 import { Capacitor } from "@capacitor/core";
 import { getApiErrorMessage } from "./errorMessages";
+import { clearCookieSession, clearSessionToken, getSessionToken } from "./secureSession";
 const nativeClient = Capacitor.isNativePlatform();
 
 // Browser sessions now live in HttpOnly cookies; clear older browser JWTs.
@@ -53,29 +54,11 @@ api.interceptors.request.use(
 
     (config) => {
 
-        const staffToken = nativeClient ?
-            localStorage.getItem(
-                "staffToken"
-            ) ||
-            sessionStorage.getItem(
-                "staffToken"
-            ) : "";
-
-        const adminToken = nativeClient ?
-            localStorage.getItem(
-                "adminToken"
-            ) ||
-            sessionStorage.getItem(
-                "adminToken"
-            ) : "";
-
-        const userToken = nativeClient ?
-            localStorage.getItem(
-                "token"
-            ) ||
-            sessionStorage.getItem(
-                "token"
-            ) : "";
+        // Native app tokens come from secure storage (see secureSession.js).
+        // Websites send the HttpOnly session cookie instead.
+        const staffToken = nativeClient ? getSessionToken("staffToken") : "";
+        const adminToken = nativeClient ? getSessionToken("adminToken") : "";
+        const userToken = nativeClient ? getSessionToken("token") : "";
 
 
         // Keep each role's token isolated from the other roles.
@@ -146,29 +129,9 @@ api.interceptors.response.use(
 
         if (status === 401) {
 
-            const staffToken =
-                localStorage.getItem(
-                    "staffToken"
-                ) ||
-                sessionStorage.getItem(
-                    "staffToken"
-                );
-
-            const adminToken =
-                localStorage.getItem(
-                    "adminToken"
-                ) ||
-                sessionStorage.getItem(
-                    "adminToken"
-                );
-
-            const userToken =
-                localStorage.getItem(
-                    "token"
-                ) ||
-                sessionStorage.getItem(
-                    "token"
-                );
+            const staffToken = getSessionToken("staffToken");
+            const adminToken = getSessionToken("adminToken");
+            const userToken = getSessionToken("token");
 
             const pathname =
                 window.location.pathname;
@@ -183,13 +146,7 @@ api.interceptors.response.use(
                 staffToken
             ) {
 
-                localStorage.removeItem(
-                    "staffToken"
-                );
-
-                sessionStorage.removeItem(
-                    "staffToken"
-                );
+                clearSessionToken("staffToken");
 
                 localStorage.removeItem(
                     "staff"
@@ -216,17 +173,12 @@ api.interceptors.response.use(
                 adminToken
             ) {
 
-                localStorage.removeItem(
-                    "adminToken"
-                );
+                clearSessionToken("adminToken");
 
                 localStorage.removeItem(
                     "adminData"
                 );
 
-                sessionStorage.removeItem(
-                    "adminToken"
-                );
 
                 sessionStorage.removeItem(
                     "adminData"
@@ -250,17 +202,13 @@ api.interceptors.response.use(
 
             else if (userToken) {
 
-                localStorage.removeItem(
-                    "token"
-                );
+                clearSessionToken("token");
+                clearCookieSession();
 
                 localStorage.removeItem(
                     "user"
                 );
 
-                sessionStorage.removeItem(
-                    "token"
-                );
 
                 sessionStorage.removeItem(
                     "user"

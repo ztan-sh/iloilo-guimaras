@@ -4,6 +4,7 @@ import { Capacitor } from "@capacitor/core";
 import { useStaffFlow } from "./StaffPreview";
 import { StaffBrand, StaffButton, StaffField, StaffIcon, StaffNotice, useStaffMotion } from "../../components/staff/StaffUI";
 import "./Staff.css";
+import { clearSessionToken, setSessionToken } from "../../services/secureSession";
 
 export default function StaffLogin() {
     const { api, basePath, preview } = useStaffFlow();
@@ -24,12 +25,12 @@ export default function StaffLogin() {
         try {
             if (preview) { navigate(`${basePath}/overview`, { replace: true }); return; }
             const { data } = await api.post("/staff-auth/login", { email: email.trim(), password });
-            localStorage.removeItem("staffToken");
-            sessionStorage.removeItem("staffToken");
+            clearSessionToken("staffToken");
             // Native WebViews cannot rely on the cross-site HttpOnly cookie.
-            // Keep the short-lived bearer token returned specifically to native clients.
+            // Keep the short-lived bearer token returned specifically to native
+            // clients, in Android Keystore-backed secure storage.
             if (Capacitor.isNativePlatform() && typeof data.token === "string" && data.token) {
-                localStorage.setItem("staffToken", data.token);
+                setSessionToken("staffToken", data.token);
             }
             if (data.staff) localStorage.setItem("staff", JSON.stringify(data.staff));
             navigate(`${basePath}/overview`, { replace: true });

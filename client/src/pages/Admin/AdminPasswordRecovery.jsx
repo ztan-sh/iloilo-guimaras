@@ -4,6 +4,7 @@ import { useAdminFlow } from "./AdminPreview";
 import { AdminBrand, AdminButton, AdminField, AdminIcon, AdminNotice, useAdminMotion } from "../../components/admin/AdminUI";
 import "../Staff/Staff.css";
 import "./AdminDesktop.css";
+import { clearSessionToken } from "../../services/secureSession";
 
 // Same left-hand introduction panel as the admin sign-in page.
 export function AdminSignInIntro({ homePath = "/" }) {
@@ -93,7 +94,7 @@ export function AdminResetPassword() {
         setLoading(true);
         try {
             const { data } = await api.post("/admin/password-reset/confirm", { token, newPassword: password, confirmPassword });
-            localStorage.removeItem("adminToken");
+            clearSessionToken("adminToken");
             localStorage.removeItem("adminData");
             setDone(data.message || "Your password has been changed. Sign in with your new password.");
         } catch (err) {

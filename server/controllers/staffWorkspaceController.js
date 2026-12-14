@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const { randomUUID } = require("node:crypto");
 const Booking = require("../models/Booking");
+const { withBoardingPass } = require("../utils/boardingPass");
 const FerrySchedule = require("../models/FerrySchedule");
 const { manilaDate, normalizeDate, belongsToTrip, summarizeTrip, hasMotorcycle, terminalFare } = require("../utils/staffTrip");
 const { recordActivity } = require("../utils/activityAudit");
@@ -53,7 +54,7 @@ const createWalkInTicket = async (req, res) => {
         const previous = await Booking.findById(body.saleId);
         if (previous) {
             if (previous.ticketSource !== "WALK_IN" || previous.recordedBy !== req.staff.staffId) return res.status(409).json({ message: "Sale ID is already in use." });
-            return res.json({ success: true, booking: previous });
+            return res.json({ success: true, booking: await withBoardingPass(Booking, previous) });
         }
         const fareTrip = await FerrySchedule.findById(body.tripId).select("vesselName").lean();
         const fare = terminalFare(passengers, motorcycle, await getVesselPrices(fareTrip?.vesselName));
@@ -83,7 +84,7 @@ const createWalkInTicket = async (req, res) => {
             }
             const [origin, destination] = trip.route.split(/\s*→\s*/);
             [booking] = await Booking.create([{
-                _id: body.saleId, bookingReference: `GG-W-${randomUUID().slice(0, 8).toUpperCase()}`,
+                _id: body.saleId, ticketUuid: randomUUID(), bookingReference: `GG-W-${randomUUID().slice(0, 8).toUpperCase()}`,
                 queueNumber: `MT-${String(trip.queueCounter).padStart(2, "0")}`,
                 origin, destination, date: normalizeDate(trip.date), time: trip.departureTime,
                 departureTime: trip.departureTime, ferryId: String(trip._id), ferryName: trip.vesselName, vesselName: trip.vesselName,
@@ -100,11 +101,11 @@ const createWalkInTicket = async (req, res) => {
             action: "Created walk-in ticket", summary: `${req.staff.name} created walk-in ticket ${booking.bookingReference} for ${booking.passengerName}`,
             entityType: "ticket", entityId: booking._id, subject: booking.bookingReference,
             details: { passengerName: booking.passengerName, vesselName: booking.vesselName, route: `${booking.origin} → ${booking.destination}`, date: booking.date, departureTime: booking.departureTime } });
-        res.status(201).json({ success: true, booking });
+        res.status(201).json({ success: true, booking: await withBoardingPass(Booking, booking) });
     } catch (error) {
         if (error.code === 11000) {
             const previous = await Booking.findById(body.saleId);
-            if (previous?.recordedBy === req.staff.staffId && previous.ticketSource === "WALK_IN") return res.json({ success: true, booking: previous });
+            if (previous?.recordedBy === req.staff.staffId && previous.ticketSource === "WALK_IN") return res.json({ success: true, booking: await withBoardingPass(Booking, previous) });
         }
         if (!error.status) console.error("Walk-in sale error:", error);
         res.status(error.status || 500).json({ message: error.status ? error.message : "Unable to record this sale. Please retry with the same form." });

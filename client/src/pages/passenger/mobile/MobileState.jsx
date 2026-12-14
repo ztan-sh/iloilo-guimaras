@@ -16,6 +16,8 @@ import {
 } from './mobileUtils';
 import { createId } from '../../../utils/createId.js';
 import { BottomNav } from './MobileNav';
+import { clearCookieSession, clearSessionToken, getSessionToken, hasPassengerSession, setSessionToken } from '../../../services/secureSession';
+import { useSessionRestore } from './useSessionRestore';
 import './Mobile.css';
 
 const Context = createContext(null);
@@ -159,10 +161,8 @@ const testBuild =
         ? import.meta.env.VITE_TEST_BUILD
         : '';
 
-const token = () =>
-    sessionStorage.getItem('token') ||
-    localStorage.getItem('token');
-const hasPassengerSession = () => Boolean(token() || sessionStorage.getItem('ggo-cookie-session'));
+// Android: token from Keystore-backed secure storage. Website: HttpOnly cookie.
+const token = () => getSessionToken('token');
 const nativeClient = Capacitor.isNativePlatform();
 const imageFields = ['profilePhoto', 'profilePicture', 'profileImage', 'discountIdPhoto', 'avatar', 'avatarUrl', 'photo', 'photoURL', 'imageUrl'];
 
@@ -322,9 +322,7 @@ export default function MobileApp({ preview = false }) {
         if (preview) {
             operationsStore.saveDraft('client-profile', value);
         } else {
-            const storage = sessionStorage.getItem('token')
-                ? sessionStorage
-                : localStorage;
+            const storage = localStorage;
 
             // Photos are already stored on the account. Keep them in React
             // state, but omit their large base64 payloads from browser storage
@@ -341,7 +339,7 @@ export default function MobileApp({ preview = false }) {
             storage.setItem('user', JSON.stringify(storedUser));
 
             if (authToken) {
-                storage.setItem('token', authToken);
+                setSessionToken('token', authToken);
             }
 
             localStorage.setItem(
@@ -401,10 +399,12 @@ export default function MobileApp({ preview = false }) {
         const data = await response.json().catch(() => ({}));
 
         if (!response.ok) {
-            throw new Error(getApiErrorMessage({
+            const failure = new Error(getApiErrorMessage({
                 status: response.status,
                 data
             }));
+            failure.status = response.status;
+            throw failure;
         }
 
         return data;
@@ -447,35 +447,35 @@ export default function MobileApp({ preview = false }) {
         );
     }, [preview]);
 
-    useEffect(() => {
-        if (preview || !hasPassengerSession() || publicPage) return;
+    // Auto-login: restore the saved session when the app opens
+    // (see useSessionRestore.js).
+    const sessionStatus = useSessionRestore({
+        preview,
+        path,
+        publicPage,
+        request,
+        onRestored: value => {
+            const personal = readJSON(
+                localStorage,
+                `ggo-person:${value.id || value._id}`,
+                {}
+            );
 
-        const controller = new AbortController();
-
-        request('/auth/me', { signal: controller.signal })
-            .then(data => {
-                const value = data.user || data;
-
-                const personal = readJSON(
-                    localStorage,
-                    `ggo-person:${value.id || value._id}`,
-                    {}
-                );
-
-                // Keep the authenticated server copy (including the saved photo)
-                // in both React state and browser storage after refresh.
-                // The saved server profile is authoritative; device values only
-                // fill fields that older accounts have not stored yet.
-                saveUser({ ...personal, ...value });
-            })
-            .catch(e => {
-                if (e.name !== 'AbortError') {
-                    setError(e.message);
-                }
-            });
-
-        return () => controller.abort();
-    }, [preview, publicPage]);
+            // Keep the authenticated server copy (including the saved photo)
+            // in both React state and browser storage after refresh.
+            // The saved server profile is authoritative; device values only
+            // fill fields that older accounts have not stored yet.
+            saveUser({ ...personal, ...value });
+        },
+        onExpired: () => {
+            for (const storage of [localStorage, sessionStorage]) storage.removeItem('user');
+            setUser({});
+            setBookings([]);
+            setError('Your session has expired. Please sign in again.');
+            navigate(preview ? '/preview/client/login' : '/login', { replace: true });
+        },
+        onError: setError
+    });
 
     /*
      * Load passenger bookings and schedules.
@@ -783,10 +783,10 @@ export default function MobileApp({ preview = false }) {
         if (!preview) {
             request('/auth/logout', { method: 'POST' }).catch(() => {});
             for (const storage of [localStorage, sessionStorage]) {
-                storage.removeItem('token');
                 storage.removeItem('user');
             }
-            sessionStorage.removeItem('ggo-cookie-session');
+            clearSessionToken('token');
+            clearCookieSession();
 
             setUser({});
             setBookings([]);
@@ -829,6 +829,7 @@ export default function MobileApp({ preview = false }) {
         preview,
         base,
         path,
+        sessionStatus,
         user,
         saveUser,
         draft: draftState,

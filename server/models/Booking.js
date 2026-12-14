@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const crypto = require("crypto");
 
 const paymentProofSchema = new mongoose.Schema(
     {
@@ -409,7 +410,11 @@ const bookingSchema = new mongoose.Schema(
         paidAt: { type: Date, default: null },
         recordedBy: { type: String, default: "" },
         recordedByName: { type: String, default: "", trim: true },
-        boardedByName: { type: String, default: "", trim: true }
+        boardedByName: { type: String, default: "", trim: true },
+
+        // Random ID signed into the boarding pass QR code (utils/boardingPass.js).
+        // It is not the booking reference, so a QR never exposes the reference.
+        ticketUuid: { type: String, trim: true, lowercase: true }
     },
 
 
@@ -422,6 +427,11 @@ const bookingSchema = new mongoose.Schema(
     }
 );
 
+// Every new booking gets its boarding pass ticket UUID when it is created.
+bookingSchema.pre("validate", function assignTicketUuid() {
+    if (this.isNew && !this.ticketUuid) this.ticketUuid = crypto.randomUUID();
+});
+
 // Keep passenger history and daily capacity lookups bounded as bookings grow.
 bookingSchema.index({ userId: 1, createdAt: -1 });
 bookingSchema.index({ date: 1, status: 1, paymentStatus: 1 });
@@ -429,6 +439,8 @@ bookingSchema.index({ date: 1, status: 1, paymentStatus: 1 });
 bookingSchema.index({ paymentStatus: 1, status: 1, createdAt: -1 });
 // Receipt reuse check at checkout.
 bookingSchema.index({ "paymentProof.fileName": 1 }, { sparse: true });
+// Signed boarding pass lookup.
+bookingSchema.index({ ticketUuid: 1 }, { unique: true, sparse: true });
 
 
 module.exports = mongoose.model(

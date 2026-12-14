@@ -2,137 +2,30 @@
 // QR CODE UTILITIES
 // =========================================================
 //
-// This file contains helper functions for creating and
-// reading the data stored inside a passenger ticket QR code.
+// Boarding pass QR codes are created and signed on the server
+// (server/utils/boardingPass.js). The QR does NOT contain the
+// raw booking reference. It contains:
 //
-// The QR code should NOT contain sensitive information such
-// as passwords or payment credentials.
+//   payload = "GGO1" | ticketUUID | tripID | departureTimestamp | passengerHash
+//   QR data = payload | HMAC-SHA256(payload, secretKey)
 //
-// For the ferry ticket, we use the bookingReference as the
-// main identifier. The Staff Scanner can then use this
-// reference to retrieve the complete booking from MongoDB.
+// The secret key exists only on the server, so the apps never
+// sign or trust a QR on their own: the passenger app shows the
+// `boardingPassQr` value it receives with each confirmed booking,
+// and the staff scanner sends scanned codes to
+// POST /api/staff/bookings/verify-qr, where the signature is checked.
 //
 
+export const SIGNED_PASS_VERSION = "GGO1";
 
-// =========================================================
-// CREATE QR DATA
-// =========================================================
-
-export const createQRData = (booking) => {
-
-    if (!booking) {
-        throw new Error(
-            "Booking information is required."
-        );
-    }
-
-    if (!booking.bookingReference) {
-        throw new Error(
-            "Booking reference is required."
-        );
-    }
-
-    return JSON.stringify({
-
-        type: "FERRY_TICKET",
-
-        bookingReference:
-            booking.bookingReference
-
-    });
+// Reads the public fields of a signed boarding pass. This does not prove the
+// pass is genuine; only the server's signature check does that.
+export const parseSignedBoardingPass = (qrText) => {
+    const parts = String(qrText || "").trim().split("|");
+    if (parts.length !== 6 || parts[0] !== SIGNED_PASS_VERSION) return null;
+    const [, ticketUuid, tripId, departure, passengerHash, signature] = parts;
+    if (!ticketUuid || !tripId || !/^\d+$/.test(departure) || !passengerHash || !signature) return null;
+    return { ticketUuid, tripId, departureTimestamp: Number(departure), passengerHash, signature };
 };
 
-
-// =========================================================
-// PARSE QR DATA
-// =========================================================
-
-export const parseQRData = (qrText) => {
-
-    if (!qrText) {
-        return null;
-    }
-
-    try {
-
-        const data =
-            JSON.parse(qrText);
-
-
-        // Make sure this is our ferry ticket QR
-
-        if (
-            data.type !==
-            "FERRY_TICKET"
-        ) {
-            return null;
-        }
-
-
-        // Make sure booking reference exists
-
-        if (
-            !data.bookingReference
-        ) {
-            return null;
-        }
-
-
-        return {
-
-            type:
-                data.type,
-
-            bookingReference:
-                data.bookingReference
-
-        };
-
-    } catch (error) {
-
-        console.error(
-            "QR parsing error:",
-            error
-        );
-
-        return null;
-    }
-};
-
-
-// =========================================================
-// GET BOOKING REFERENCE FROM QR
-// =========================================================
-
-export const getBookingReferenceFromQR = (
-    qrText
-) => {
-
-    const data =
-        parseQRData(qrText);
-
-
-    if (!data) {
-        return null;
-    }
-
-
-    return data.bookingReference;
-};
-
-
-// =========================================================
-// CHECK IF QR IS A VALID FERRY TICKET
-// =========================================================
-
-export const isValidQR = (qrText) => {
-
-    const data =
-        parseQRData(qrText);
-
-
-    return (
-        data !== null &&
-        !!data.bookingReference
-    );
-};
+export const isSignedBoardingPass = (qrText) => parseSignedBoardingPass(qrText) !== null;

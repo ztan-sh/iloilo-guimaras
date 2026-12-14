@@ -13,6 +13,7 @@ import { useOperations } from "../../components/operations/useOperations";
 import { formatTime, formatTimestamp, formatTripDate, hasMotorcycle, matchesTrip, passengerCount, sourceLabel, todayInManila } from "./staffUtils";
 import "./Staff.css";
 import "../../components/operations/Operations.css";
+import { clearSessionToken, getSessionToken } from "../../services/secureSession";
 
 const navigation = [
     { path: "overview", label: "Terminal overview", icon: "home" },
@@ -51,7 +52,7 @@ export default function StaffWorkspace() {
     const [logoutDialog, setLogoutDialog] = useState(false);
     const [scannerHeading, setScannerHeading] = useState(headings.scanner);
     const loadRequest = useRef(null);
-    const sessionToken = localStorage.getItem("staffToken") || sessionStorage.getItem("staffToken");
+    const sessionToken = getSessionToken("staffToken");
     const token = preview || sessionToken || localStorage.getItem("staff") || sessionStorage.getItem("staff");
     let staff;
     try { staff = preview ? { name: "Terminal staff" } : JSON.parse(localStorage.getItem("staff") || "{}"); } catch { staff = {}; }
@@ -95,8 +96,7 @@ export default function StaffWorkspace() {
      const logout = () => {
         if (!preview) {
             api.post("/staff-auth/logout").catch(() => {});
-            localStorage.removeItem("staffToken");
-            sessionStorage.removeItem("staffToken");
+            clearSessionToken("staffToken");
             localStorage.removeItem("staff");
             sessionStorage.removeItem("staff");
         }

@@ -76,6 +76,11 @@ export const boardingIssue = (booking, trip) => {
     return null;
 };
 
+// Boarding passes are signed on the server with HMAC-SHA256. The staff app
+// cannot check the signature itself (only the server holds the key), so it
+// sends these QR codes to POST /staff/bookings/verify-qr.
+export { isSignedBoardingPass } from "../../utils/qrUtils.js";
+
 export const extractBookingReference = (text) => {
     const value = String(text || "").trim();
     if (!value) return null;

@@ -6,6 +6,7 @@ import { AdminButton, AdminField, AdminIcon, AdminNotice, useAdminMotion } from 
 import { AdminSignInIntro } from "./AdminPasswordRecovery";
 import "../Staff/Staff.css";
 import "./AdminDesktop.css";
+import { clearSessionToken, setSessionToken } from "../../services/secureSession";
 
 export default function AdminLogin() {
     const { api, basePath, preview } = useAdminFlow();
@@ -26,13 +27,12 @@ export default function AdminLogin() {
         try {
             if (preview) { navigate(`${basePath}/overview`, { replace: true }); return; }
             const { data } = await api.post("/admin/login", { email: email.trim(), password });
-            sessionStorage.removeItem("adminToken");
+            clearSessionToken("adminToken");
             sessionStorage.removeItem("adminData");
-            localStorage.removeItem("adminToken");
             // Native WebViews do not reliably retain cross-site HttpOnly cookies.
             // The API returns a short-lived bearer token only to native clients.
             if (Capacitor.isNativePlatform() && typeof data.token === "string" && data.token) {
-                localStorage.setItem("adminToken", data.token);
+                setSessionToken("adminToken", data.token);
             }
             if (data.admin) localStorage.setItem("adminData", JSON.stringify(data.admin));
             navigate(`${basePath}/overview`, { replace: true });

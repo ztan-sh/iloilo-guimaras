@@ -1,6 +1,8 @@
 import React, { Suspense, lazy, useEffect } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
+import { Capacitor } from "@capacitor/core";
 import AppErrorBoundary from "./components/common/AppErrorBoundary";
+import { hasPassengerSession } from "./services/secureSession";
 
 // The legacy trips page, admin and staff screens load on demand, so the
 // passenger app and landing page no longer download their code up front.
@@ -89,6 +91,13 @@ function ApkDownloadRedirect() {
     </main>;
 }
 
+// Auto-login: when the Android app opens with a saved session, go straight to
+// the passenger dashboard; the session is checked there (useSessionRestore).
+function AppHome() {
+    if (Capacitor.isNativePlatform() && hasPassengerSession()) return <Navigate to="/dashboard" replace />;
+    return <LandingPage />;
+}
+
 function ClientLoginEntry() {
     return <ClientLogin />;
 }
@@ -106,7 +115,7 @@ function App() {
                 path="/"
                 element={testingAPK && localClientPreview
                     ? <Navigate to="/preview/client/dashboard" replace />
-                    : <LandingPage />}
+                    : <AppHome />}
             />
 
             {/* Public APK link used by the landing page QR code. */}

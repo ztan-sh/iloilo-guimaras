@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useStaffFlow } from "./StaffPreview";
 import { sampleTickets } from "./staffPreviewApi";
 import { StaffButton, StaffCapacity, StaffDetail, StaffDialog, StaffField, StaffIcon, StaffNotice, StaffPanel, StaffStatus } from "../../components/staff/StaffUI";
-import { boardingIssue, extractBookingReference, formatTime, formatTimestamp, hasMotorcycle, matchesTrip, money, passengerCount, sourceLabel } from "./staffUtils";
+import { boardingIssue, extractBookingReference, formatTime, isSignedBoardingPass, formatTimestamp, hasMotorcycle, matchesTrip, money, passengerCount, sourceLabel } from "./staffUtils";
 import useTicketScanner from "./useTicketScanner";
 
 const rejectionReasons = [
@@ -29,22 +29,33 @@ export default function StaffScanner({ trip, onRefresh, onHeading }) {
     const request = useRef(null);
     const qrImageInput = useRef(null);
     const pending = useRef(false);
+    const [verifiedBy, setVerifiedBy] = useState("");
     const scanner = useTicketScanner(async text => {
-        const parsed = extractBookingReference(text);
         await scanner.stop();
-        if (!parsed) { setError("The QR code does not contain a ticket reference. Look up the ticket ID or scan again."); return; }
-        setReference(parsed);
-        await lookup(parsed);
+        await scanned(text, "Look up the ticket ID or scan again.");
     });
     async function scanImage(file) {
         if (!file) return;
         setError("");
         const text = await scanner.decodeImage(file);
         if (!text) return;
+        await scanned(text, "Enter the ticket ID or choose another image.");
+    }
+    // Scanned QR codes must be signed boarding passes. The server checks the
+    // HMAC-SHA256 signature before any ticket details are shown.
+    async function scanned(text, retryHint) {
+        if (isSignedBoardingPass(text)) {
+            setReference("");
+            await loadTicket(signal => api.post("/staff/bookings/verify-qr", { qr: String(text).trim() }, { signal }), "signed-qr");
+            return;
+        }
         const parsed = extractBookingReference(text);
-        if (!parsed) { setError("The QR code does not contain a ticket reference. Enter the ticket ID or choose another image."); return; }
-        setReference(parsed);
-        await lookup(parsed);
+        // The local preview has no server key, so its sample QR codes stay unsigned.
+        if (preview && parsed) { setReference(parsed); await lookup(parsed); return; }
+        if (parsed) setReference(parsed);
+        setError(parsed
+            ? "This QR code is not a signed boarding pass (it may be an older ticket or a copy), so it cannot be accepted by scanning. Ask the passenger to open the boarding pass in the GuimarasGo app, or press Look up ticket to check the reference manually and verify the passenger's ID."
+            : `The QR code is not a GuimarasGo boarding pass. ${retryHint}`);
     }
     const issue = booking ? boardingIssue(booking, trip) : null;
     const statistics = trip.statistics;
@@ -57,19 +68,24 @@ export default function StaffScanner({ trip, onRefresh, onHeading }) {
     }, [booking, recorded, issue?.title, onHeading]);
 
     async function lookup(value) {
-        if (pending.current) return;
         const ticket = value.trim();
         if (!/^[A-Za-z0-9-]+$/.test(ticket)) { setError("Enter a valid ticket ID or booking reference."); return; }
+        await loadTicket(signal => api.get(`/staff/bookings/reference/${encodeURIComponent(ticket)}`, { signal }), "manual");
+    }
+
+    async function loadTicket(call, method) {
+        if (pending.current) return;
         pending.current = true;
         await scanner.stop();
         request.current?.abort();
         const controller = new AbortController();
         request.current = controller;
-        setBusy(true); setError(""); setMessage(""); setBooking(null); setRecorded(false);
+        setBusy(true); setError(""); setMessage(""); setBooking(null); setRecorded(false); setVerifiedBy("");
         try {
-            const { data } = await api.get(`/staff/bookings/reference/${encodeURIComponent(ticket)}`, { signal: controller.signal });
+            const { data } = await call(controller.signal);
             if (!data.booking) throw new Error("Ticket details could not be retrieved.");
             setBooking(data.booking);
+            setVerifiedBy(data.verification || method);
         } catch (err) {
             if (!controller.signal.aborted) setError(err.response?.data?.message || err.message || "Unable to look up the ticket. Please retry.");
         } finally {
@@ -95,7 +111,7 @@ export default function StaffScanner({ trip, onRefresh, onHeading }) {
         } finally { setBusy(false); pending.current = false; }
     }
 
-    const reset = () => { setBooking(null); setRecorded(false); setReference(""); setError(""); setMessage(""); };
+    const reset = () => { setBooking(null); setRecorded(false); setReference(""); setError(""); setMessage(""); setVerifiedBy(""); };
     const companions = booking?.accompanyingPassengers?.length ? booking.accompanyingPassengers : (booking?.passengerDetails || []).slice(1).map(p => p.name);
     const motorcycle = booking && hasMotorcycle(booking);
     const canConfirmArrival = booking?.boardingStatus === "ON BOARD" && !booking.timedOutAt && matchesTrip(booking, trip) && booking.paymentStatus === "VERIFIED" && booking.status === "CONFIRMED";
@@ -160,6 +176,7 @@ export default function StaffScanner({ trip, onRefresh, onHeading }) {
                     <StaffDetail label="Motorcycle">{motorcycle ? booking.motorcycleModel || "Motorcycle" : "Passenger only"}</StaffDetail><StaffDetail label="Plate number">{booking.plateNumber || "—"}</StaffDetail>
                     <StaffDetail label="Payment confirmed">{money(booking.totalPaid ?? booking.requiredAmount)} · {booking.paymentMethod}</StaffDetail><StaffDetail label="Paid at">{formatTimestamp(booking.paidAt, true)}</StaffDetail>
                 </div>
+                <StaffDetail label="Ticket check">{verifiedBy === "signed-qr" ? "Signed QR verified (HMAC-SHA256)" : "Looked up by reference: check the passenger's ID before boarding"}</StaffDetail>
                 <div className="staff-summary-strip"><StaffDetail label="Passengers">{passengerCount(booking)}</StaffDetail><StaffDetail label="Motorcycles">{motorcycle ? 1 : 0}</StaffDetail><StaffDetail label="Queue number">{booking.queueNumber || "—"}</StaffDetail></div>
                 {!!booking.passengerDetails?.length && <><h3>Passenger details and discounts</h3><div className="staff-form-stack">{booking.passengerDetails.map((passenger, index) => <div className="staff-details-grid" key={`${passenger.name}-${index}`}><StaffDetail label={`Passenger ${index + 1}`}>{passenger.name} · {passenger.category || "Regular"}</StaffDetail><StaffDetail label="Discount">{passenger.discountStatus === "approved" ? `Approved · ${money(passenger.discountAmount || 0)}` : passenger.discountStatus === "pending" ? "ID submitted · pending review" : passenger.discountStatus === "requested" ? "New ID photo required" : "No discount"}</StaffDetail></div>)}</div></>}
                 <small>Marking this ticket boarded records {passengerCount(booking)} {passengerCount(booking) === 1 ? "passenger" : "passengers"} and {motorcycle ? "1 motorcycle" : "0 motorcycles"}.</small>

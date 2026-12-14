@@ -12,6 +12,7 @@ const protect =
 
 const Booking =
     require("../models/Booking");
+const { withBoardingPass } = require("../utils/boardingPass");
 
 const {
 
@@ -66,9 +67,10 @@ router.get(
                     createdAt: -1
                 }).lean();
 
+            // Confirmed tickets carry their signed boarding pass QR.
             return res.status(200).json({
                 success: true,
-                bookings
+                bookings: await Promise.all(bookings.map(booking => withBoardingPass(Booking, booking)))
             });
         } catch (error) {
             console.error(
@@ -115,7 +117,7 @@ router.get(
             // never attached to whoever knows the reference.
             return res.status(200).json({
                 success: true,
-                booking
+                booking: await withBoardingPass(Booking, booking)
             });
         } catch (error) {
             console.error(

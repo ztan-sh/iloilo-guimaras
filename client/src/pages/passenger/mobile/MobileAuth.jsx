@@ -11,6 +11,7 @@ import {
     Panel
 } from './MobileUI';
 import { accountPerson, passwordIssue } from './mobileUtils';
+import { clearCookieSession, clearSessionToken, markCookieSession, setSessionToken } from '../../../services/secureSession';
 import {
     categoryLabel,
     discountCategory,
@@ -54,16 +55,17 @@ export function ClientLogin() {
             });
 
             for (const storage of [localStorage, sessionStorage]) {
-                storage.removeItem('token');
                 storage.removeItem('user');
             }
             if (data.token) {
-                // Keep passenger sign-in across app closes/restarts.
-                localStorage.setItem('token', data.token);
-                sessionStorage.removeItem('ggo-cookie-session');
+                // Android app: keep the sign-in across app restarts in
+                // Keystore-backed secure storage (never in localStorage).
+                setSessionToken('token', data.token);
+                clearCookieSession();
             } else {
-                sessionStorage.setItem('ggo-cookie-session', 'active');
-                sessionStorage.removeItem('token');
+                // Website: the session is an HttpOnly cookie set by the server.
+                clearSessionToken('token');
+                markCookieSession();
             }
 
             let person = {};
