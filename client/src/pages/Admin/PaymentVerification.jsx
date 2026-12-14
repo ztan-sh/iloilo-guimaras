@@ -1081,6 +1081,19 @@ const PaymentVerification = ({ onPendingCountChange }) => {
 
                                         <div className="payment-info">
                                             <span>
+                                                Passenger Says They Sent
+                                            </span>
+
+                                            <strong>
+                                                {(payment?.declaredAmount ?? payment?.booking?.declaredAmount) == null
+                                                    ? "Not provided (older app)"
+                                                    : formatAmount(payment?.declaredAmount ?? payment?.booking?.declaredAmount)}
+                                            </strong>
+                                            <small>Check that the receipt shows this exact amount.</small>
+                                        </div>
+
+                                        <div className="payment-info">
+                                            <span>
                                                 Payment Method
                                             </span>
 

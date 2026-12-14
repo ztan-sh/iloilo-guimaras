@@ -2,8 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useClient } from './MobileState';
 import { Art, ArtworkStage, Button, Choices, Field, Footer, Gender, Header, MobileDialog, NotificationBell, Panel, Progress } from './MobileUI';
-import { accountPerson, bookingIssue, bookingWindowIssue, canIssueTicket, compressIdPhoto, departureCountdown, fareFor, money, normalizeSchedule, paymentState, photoIssue, requestFor, rideLabel, todayInManila } from './mobileUtils';
-import { DEFAULT_PRICES, VESSELS, discountCategory, operationsStore, passengerIdentity, personIssue } from '../../../components/operations/operationsStore';
+import { accountPerson, bookingIssue, bookingWindowIssue, canIssueTicket, compressIdPhoto, departureCountdown, fareFor, money, normalizeSchedule, paidAmountIssue, parsePaidAmount, paymentState, photoIssue, requestFor, rideLabel, todayInManila } from './mobileUtils';
+import { DEFAULT_PRICES, VESSELS, categoryLabel, discountCategory, operationsStore, passengerIdentity, personIssue } from '../../../components/operations/operationsStore';
 import { formatTime, matchesTrip, timeToMinutes } from '../../Staff/staffUtils';
 import { createId } from '../../../utils/createId.js';
 import { usePullToRefresh } from './usePullToRefresh';
@@ -417,12 +417,19 @@ export function ClientBook() {
     const submit = () => {
         if (d.motorcycle && !d.motorcycleType) { setBikeQuestionOpen(true); return; }
         const current = c.schedules.map(normalizeSchedule).find(t => t.id === d.trip.id && t.date === d.trip.date) || d.trip;
-        const latest = { ...d, trip: current }; const issue = bookingIssue(latest, c.operations.requests, c.preview);
+        // "Continue at regular fare" only applies while an ID is still waiting
+        // for approval; once every ID is approved, the discount is used.
+        const stillPending = d.people.filter(p => discountCategory(p) !== 'Regular' && requestFor(c.operations.requests, p)?.status !== 'approved');
+        const latest = { ...d, trip: current, regularFare: Boolean(d.regularFare) && stillPending.length > 0 }; const issue = bookingIssue(latest, c.operations.requests, c.preview);
         if (issue) { c.setError(issue); document.getElementById('ggo-passenger-details')?.scrollIntoView({ behavior: 'smooth' }); return; }
         c.setDraft(latest); c.go('payment');
     };
     if (!d) return <main className="ggo-page"><Header title="Book ticket" description="Choose a departure to begin." /><Button onClick={() => c.go('schedule')}>View schedules</Button></main>;
-    const fare = fareFor(d, c.operations, c.preview, livePrices); const eligible = d.people.filter(p => discountCategory(p) !== 'Regular');
+    const eligible = d.people.filter(p => discountCategory(p) !== 'Regular');
+    // Passengers whose Student/PWD/Senior ID is not approved yet. Only they
+    // need the "Continue at regular fare" choice.
+    const pendingIds = eligible.filter(p => requestFor(c.operations.requests, p)?.status !== 'approved');
+    const fare = fareFor({ ...d, regularFare: Boolean(d.regularFare) && pendingIds.length > 0 }, c.operations, c.preview, livePrices);
     return <main className="ggo-page ggo-book-page">
         <header className="ggo-header ggo-book-header">
             <div className="ggo-book-toolbar"><Link aria-label="Back to departures" to={c.href('schedule')}><span className="ggo-book-back-art"><Art file="43307.svg" /></span></Link><NotificationBell compact /></div>
@@ -439,17 +446,17 @@ export function ClientBook() {
             <div id="ggo-passenger-details" className="ggo-passenger-details">
                 {d.people.map((p, i) => <Panel key={p.id} className={i === 0 ? 'ggo-book-buyer' : ''}>
                     <div className="ggo-panel-heading"><h3>Passenger {i + 1}</h3>{i === 0 && <Link to={c.href('edit-profile')}>Edit profile</Link>}</div>
-                    {i === 0 ? <><strong className="ggo-book-identity">{p.name}</strong><p>{p.age === '' ? 'Age needed' : `Age ${p.age}`} · {p.gender || 'Gender needed'}</p><small>Age and category come from registration. Your ID approval is reused for discounts.</small><p>{discountCategory(p)} · Saved from registration</p></> : <>
+                    {i === 0 ? <><strong className="ggo-book-identity">{p.name}</strong><p>{p.age === '' ? 'Age needed' : `Age ${p.age}`} · {p.gender || 'Gender needed'}</p><small>Age and category come from registration. Your ID approval is reused for discounts.</small><p>{categoryLabel(discountCategory(p))} · Saved from registration</p></> : <>
                         <Field label={`Passenger ${i + 1} name`} value={p.name} onChange={e => people(i, { name: e.target.value })} required />
                         <div className="ggo-two"><Field label={`Passenger ${i + 1} age`} type="text" inputMode="numeric" pattern="[0-9]{1,3}" maxLength={3} min="0" max="120" value={p.age} onChange={e => people(i, { age: e.target.value.replace(/\D/g, '').slice(0, 3) })} required /><Gender value={p.gender} onChange={e => people(i, { gender: e.target.value })} /></div>
-                        <h3>Passenger category</h3><Choices label={`Passenger ${i + 1} category`} options={['Regular', 'Student', 'PWD']} value={p.category} onChange={value => people(i, { category: value })} />
+                        <h3>Passenger category</h3><Choices label={`Passenger ${i + 1} category`} options={['Regular', 'Student', 'PWD']} format={categoryLabel} value={p.category} onChange={value => people(i, { category: value })} />
                     </>}
                     {Number(p.age) >= 60 && <small>Age 60+ · Senior eligibility requires staff approval.</small>}
                     {discountCategory(p) !== 'Regular' && <div className="ggo-id-request"><small>{requestFor(c.operations.requests, p)?.status === 'approved' ? 'ID approved · Passenger discount available' : requestFor(c.operations.requests, p)?.status === 'pending' ? 'ID submitted · Awaiting staff review' : requestFor(c.operations.requests, p)?.status === 'requested' ? 'Staff requested a clearer photo' : 'ID photo required before booking'}</small><Button secondary onClick={() => ['pending', 'approved'].includes(requestFor(c.operations.requests, p)?.status) ? c.go('id-status') : takeID(p)}>{['pending', 'approved'].includes(requestFor(c.operations.requests, p)?.status) ? 'Check review status' : 'Upload ID photo'}</Button></div>}
                 </Panel>)}
             </div>
             {d.motorcycle && <Panel><h3>Motorcycle details</h3><Field label="Plate number" value={d.plateNumber} onChange={e => change({ plateNumber: e.target.value })} placeholder="ABC 1234" required /></Panel>}
-            {eligible.length > 0 && <Panel><label className="ggo-check"><input type="checkbox" checked={d.regularFare} onChange={e => change({ regularFare: e.target.checked })} />Continue at regular fare</label><small>Choose this to travel while an ID review is pending.</small></Panel>}
+            {pendingIds.length > 0 && <Panel><label className="ggo-check"><input type="checkbox" checked={Boolean(d.regularFare)} onChange={e => change({ regularFare: e.target.checked })} />Continue at regular fare</label><small>Choose this to travel now while the ID review for {pendingIds.map(p => p.name?.trim() || 'a passenger').join(', ')} is pending.</small></Panel>}
             <p className="ggo-book-policy">Passenger 1 uses your profile. Ages 60+, Student and PWD need ID approval for a passenger discount. Your total includes the configured passenger fare{d.motorcycle ? ', motorcycle charge and PPA fee' : ''}.</p>
         </div>
         <Footer helper="Scroll for passenger details and discounts"><Button onClick={submit}>Continue · {money(fare.total)}</Button></Footer>
@@ -470,6 +477,10 @@ export function ClientBook() {
 }
 export function ClientPayment() {
     const c = useClient(); const d = c.draft; const [livePrices, setLivePrices] = useState(null); const [pricingLoading, setPricingLoading] = useState(false); const [method, setMethod] = useState(c.preview ? 'GCash' : 'Maya'); const [receipt, setReceipt] = useState(null); const [submitting, setSubmitting] = useState(false); const reference = useRef(`GG-${createId().slice(0, 12).toUpperCase()}`); const inFlight = useRef(false);
+    // Amount check comes first: the passenger confirms the exact amount they
+    // sent before the receipt upload unlocks. The server re-checks it against
+    // its own total, and admins see the declared amount beside the receipt.
+    const [paidAmount, setPaidAmount] = useState(''); const [amountChecked, setAmountChecked] = useState(false); const [receiptKey, setReceiptKey] = useState(0);
     // A retry after a failed or interrupted submit reuses the receipt already
     // uploaded, so the server recognises it and returns the same booking
     // instead of creating a duplicate.
@@ -480,14 +491,16 @@ export function ClientPayment() {
     const pay = () => { if (inFlight.current) return; inFlight.current = true; setSubmitting(true); c.run(async () => {
         const current = c.schedules.map(normalizeSchedule).find(t => t.id === d.trip.id && t.date === d.trip.date) || d.trip;
         const issue = bookingIssue({ ...d, trip: current }, c.operations.requests, c.preview); if (issue) throw new Error(issue);
+        const amountProblem = paidAmountIssue(paidAmount, fare.total); if (amountProblem) throw new Error(amountProblem); if (!amountChecked) throw new Error('Confirm that you sent the exact total before submitting.');
         const [origin, destination] = d.trip.route.split(' → ');
-        const b = { bookingReference: reference.current, userId: c.user.id || c.user._id, origin, destination, date: d.trip.date, time: d.trip.departureTime, arrivalTime: d.trip.arrivalTime, ferryId: d.trip.id, ferryName: d.trip.vesselName, vesselName: d.trip.vesselName, passengerName: d.people[0].name, passengerAge: Number(d.people[0].age), passengerGender: d.people[0].gender, passengers: d.people.length, passengerDetails: d.people.map(p => ({ ...p, age: Number(p.age) })), accompanyingPassengers: d.people.slice(1).map(p => p.name), vehicleType: d.motorcycle ? 'Motorcycle' : 'No Motorcycle', motorcycleType: d.motorcycle ? d.motorcycleType || 'standard' : '', plateNumber: d.motorcycle ? d.plateNumber : '', regularFare: Boolean(d.regularFare), passengerFare: fare.passengerFare, motorcycleFare: fare.motorcycleFare, stampFee: fare.stampFee, ppaFee: fare.ppa, requiredAmount: fare.total, fareSnapshot: fare, paymentMethod: method };
+        const b = { bookingReference: reference.current, userId: c.user.id || c.user._id, origin, destination, date: d.trip.date, time: d.trip.departureTime, arrivalTime: d.trip.arrivalTime, ferryId: d.trip.id, ferryName: d.trip.vesselName, vesselName: d.trip.vesselName, passengerName: d.people[0].name, passengerAge: Number(d.people[0].age), passengerGender: d.people[0].gender, passengers: d.people.length, passengerDetails: d.people.map(p => ({ ...p, age: Number(p.age) })), accompanyingPassengers: d.people.slice(1).map(p => p.name), vehicleType: d.motorcycle ? 'Motorcycle' : 'No Motorcycle', motorcycleType: d.motorcycle ? d.motorcycleType || 'standard' : '', plateNumber: d.motorcycle ? d.plateNumber : '', regularFare: Boolean(d.regularFare), passengerFare: fare.passengerFare, motorcycleFare: fare.motorcycleFare, stampFee: fare.stampFee, ppaFee: fare.ppa, requiredAmount: fare.total, fareSnapshot: fare, declaredAmount: parsePaidAmount(paidAmount), paymentMethod: method };
         let saved;
         if (c.preview) {
             await new Promise(resolve => setTimeout(resolve, 650));
             saved = operationsStore.addBooking({ ...b, _id: createId(), ticketSource: 'ONLINE', paymentStatus: 'PENDING VERIFICATION', status: 'PENDING PAYMENT VERIFICATION', boardingStatus: 'NOT BOARDED', totalPaid: null, createdAt: new Date().toISOString() });
         } else {
             if (!receipt) throw new Error('Upload your payment receipt before submitting.');
+            if (!amountConfirmed) throw new Error('Confirm the amount you sent before uploading your receipt.');
             if (!['image/jpeg', 'image/png'].includes(receipt.type) || receipt.size > 5 * 1024 * 1024) throw new Error('Use a JPG or PNG payment receipt smaller than 5 MB.');
             let upload = uploadedReceipt.current.file === receipt ? uploadedReceipt.current.upload : null;
             if (!upload) { const form = new FormData(); form.append('paymentProof', receipt); upload = await c.request('/payment/upload-proof', { method: 'POST', body: form }); uploadedReceipt.current = { file: receipt, upload }; }
@@ -496,7 +509,29 @@ export function ClientPayment() {
         }
         c.setDraft(null); c.go(`confirmation?reference=${encodeURIComponent(saved.bookingReference)}`);
     }).finally(() => { inFlight.current = false; setSubmitting(false); }); };
-    return <main className="ggo-page ggo-has-footer"><Header title="Payment" description="Review your fare and select a payment method." /><Progress step={2} /><FareSummary draft={d} fare={fare} /><h3 className="ggo-section-label">Payment method</h3><div className="ggo-payment-methods">{['GCash', 'Maya', 'Mastercard'].map(m => <button key={m} className={method === m ? 'selected' : ''} disabled={!c.preview && m !== 'Maya'} aria-pressed={method === m} onClick={() => setMethod(m)}><span className="ggo-payment-logo">{m === 'GCash' ? <Art file="a55ac.svg" /> : m === 'Mastercard' ? <Art file="45fd3.svg" /> : <Art file="aa4b9.svg" />}</span><span>{m}</span><span className="ggo-radio" /></button>)}</div>{!c.preview && <Panel><h3>Maya / QRPh payment</h3><p>Scan the merchant QR, pay {money(fare.total)}, then upload the receipt. Your ticket will be issued after payment verification.</p><img className="ggo-merchant-qr" src="/images/maya-qr.jpg" alt="Maya merchant payment QR" onError={e => { e.currentTarget.hidden = true; }} /><Field label="Payment receipt" type="file" accept="image/jpeg,image/png" onChange={e => setReceipt(e.target.files[0])} /></Panel>}{c.preview && <small className="ggo-payment-note">This preview creates a sample processing payment. Use the preview controls on the next screen to test its outcome.</small>}<Footer><Button disabled={c.busy || submitting || (!c.preview && (!livePrices || pricingLoading))} onClick={pay}>{c.busy ? 'Submitting…' : c.preview ? `Pay ${money(fare.total)}` : 'Submit payment for verification'}</Button><Link className="ggo-text-link" to={c.href('book-trip')}>Back to booking</Link></Footer></main>;
+    const amountIssue = paidAmountIssue(paidAmount, fare.total);
+    const amountConfirmed = !amountIssue && amountChecked;
+    // Any change to the amount (or a fare refresh that changes the total)
+    // locks the receipt again, so a receipt is only ever attached after a
+    // matching amount was confirmed.
+    const clearReceipt = () => { setReceipt(null); setReceiptKey(k => k + 1); };
+    const changeAmount = value => { setPaidAmount(value); setAmountChecked(false); clearReceipt(); };
+    const amountSteps = <Panel className="ggo-amount-steps">
+        <h3>Step 1 · Pay the exact total</h3>
+        <div className="ggo-amount-due"><span>Total to pay</span><strong>{money(fare.total)}</strong></div>
+        {!c.preview && <><p>Scan the merchant QR and send exactly {money(fare.total)}. Bookings with a different amount are rejected.</p><img className="ggo-merchant-qr" src="/images/maya-qr.jpg" alt="Maya merchant payment QR" onError={e => { e.currentTarget.hidden = true; }} /></>}
+        <h3>Step 2 · Confirm the amount you sent</h3>
+        <Field label="Amount you sent (from your receipt)" type="text" inputMode="decimal" autoComplete="off" placeholder={Number(fare.total).toFixed(2)} value={paidAmount} onChange={e => changeAmount(e.target.value)} hint={paidAmount && amountIssue ? undefined : 'Type the amount exactly as it appears on your receipt.'} />
+        {paidAmount !== '' && amountIssue && <p className="ggo-amount-warning" role="alert">{amountIssue}</p>}
+        {paidAmount !== '' && !amountIssue && <p className="ggo-amount-ok">The amount matches the total.</p>}
+        <label className={`ggo-amount-check ${amountIssue ? 'disabled' : ''}`}><input type="checkbox" disabled={Boolean(amountIssue)} checked={amountChecked && !amountIssue} onChange={e => { setAmountChecked(e.target.checked); clearReceipt(); }} /><span>I sent exactly {money(fare.total)} and my receipt shows this amount.</span></label>
+        {!c.preview && <>
+            <h3>Step 3 · Upload your receipt</h3>
+            {!amountConfirmed && <small>Finish step 2 first. The upload unlocks once the amount matches.</small>}
+            <Field key={`${receiptKey}-${amountConfirmed}`} label="Payment receipt" type="file" accept="image/jpeg,image/png" disabled={!amountConfirmed} onChange={e => setReceipt(amountConfirmed ? e.target.files[0] || null : null)} />
+        </>}
+    </Panel>;
+    return <main className="ggo-page ggo-has-footer"><Header title="Payment" description="Review your fare and select a payment method." /><Progress step={2} /><FareSummary draft={d} fare={fare} /><h3 className="ggo-section-label">Payment method</h3><div className="ggo-payment-methods">{['GCash', 'Maya', 'Mastercard'].map(m => <button key={m} className={method === m ? 'selected' : ''} disabled={!c.preview && m !== 'Maya'} aria-pressed={method === m} onClick={() => setMethod(m)}><span className="ggo-payment-logo">{m === 'GCash' ? <Art file="a55ac.svg" /> : m === 'Mastercard' ? <Art file="45fd3.svg" /> : <Art file="aa4b9.svg" />}</span><span>{m}</span><span className="ggo-radio" /></button>)}</div>{amountSteps}{c.preview && <small className="ggo-payment-note">This preview creates a sample processing payment. Use the preview controls on the next screen to test its outcome.</small>}<Footer><Button disabled={c.busy || submitting || !amountConfirmed || (!c.preview && (!receipt || !livePrices || pricingLoading))} onClick={pay}>{c.busy ? 'Submitting…' : c.preview ? `Pay ${money(fare.total)}` : 'Submit payment for verification'}</Button><Link className="ggo-text-link" to={c.href('book-trip')}>Back to booking</Link></Footer></main>;
 }
 export function ClientID() {
     const c = useClient(); const f = useRef(); const person = c.photoPerson || c.draft?.people[0] || accountPerson(c.user); const path = c.path;

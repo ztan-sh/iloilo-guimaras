@@ -1467,3 +1467,21 @@
 .ggo-pull-refresh.refreshing .ggo-pull-refresh-spinner { animation:ggo-pull-spin .8s linear infinite; }
 @keyframes ggo-pull-spin { to { transform:rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ggo-pull-refresh { transition:none; } .ggo-pull-refresh.refreshing .ggo-pull-refresh-spinner { animation-duration:2s; } }
+
+/* Payment amount confirmation (light and dark mode) */
+.ggo-amount-steps { display:flex; flex-direction:column; gap:14px; }
+.ggo-amount-steps p { margin:0; }
+.ggo-amount-check.disabled { opacity:.5; }
+.ggo-amount-steps .ggo-input:has(input:disabled) { opacity:.5; }
+.ggo-mobile-app .ggo-amount-due { display:flex; flex-direction:column; align-items:center; gap:4px; padding:16px; border-radius:18px; background:#fff4ea; text-align:center; }
+.ggo-mobile-app .ggo-amount-due span { font-size:14px; color:#6b5a4a; }
+.ggo-mobile-app .ggo-amount-due strong { font-size:40px; line-height:46px; font-weight:700; color:#192729; }
+.ggo-mobile-app p.ggo-amount-warning { padding:12px 14px; border-radius:14px; background:#fdecea; color:#a1271b; font-size:14px; line-height:20px; }
+.ggo-mobile-app p.ggo-amount-ok { padding:12px 14px; border-radius:14px; background:#e8f6ee; color:#1d6b40; font-size:14px; line-height:20px; }
+.ggo-amount-check { display:flex; gap:10px; align-items:flex-start; font-size:15px; line-height:21px; color:var(--ggo-ink); }
+.ggo-amount-check input { width:20px; height:20px; margin-top:1px; flex:none; accent-color:#fc7511; }
+.ggo-mobile-app.ggo-dark .ggo-amount-due, .ggo-dark .ggo-amount-due { background:#443225; }
+.ggo-mobile-app.ggo-dark .ggo-amount-due span, .ggo-dark .ggo-amount-due span { color:#f3d9c4; }
+.ggo-mobile-app.ggo-dark .ggo-amount-due strong, .ggo-dark .ggo-amount-due strong { color:#ffffff; }
+.ggo-mobile-app.ggo-dark p.ggo-amount-warning, .ggo-dark p.ggo-amount-warning { background:#4a2320; color:#ffc2b8; }
+.ggo-mobile-app.ggo-dark p.ggo-amount-ok, .ggo-dark p.ggo-amount-ok { background:#1d3d2d; color:#a8e6c1; }

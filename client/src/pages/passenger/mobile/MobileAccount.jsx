@@ -7,7 +7,7 @@ import { useClient } from './MobileState';
 import { Art, ArtworkStage, Button, Choices, Field, Footer, Gender, GenderPicker, Header, Icon, MobileDialog, NotificationBell, Panel, Progress, Row, Toggle } from './MobileUI';
 import { canIssueTicket, discountAmountFor, money, passwordIssue, paymentState, todayInManila } from './mobileUtils';
 import { formatTime, formatTimestamp } from '../../Staff/staffUtils';
-import { passengerIdentity, personIssue } from '../../../components/operations/operationsStore';
+import { categoryLabel, passengerIdentity, personIssue } from '../../../components/operations/operationsStore';
 
 export function ClientHistory({ tickets = false }) {
     const c = useClient(); const [filter, setFilter] = useState('All'); const [detailId, setDetailId] = useState(null);
@@ -198,7 +198,7 @@ export function ClientProfile() {
 
             {c.user.discountIdPhoto && (
                 <Panel className="ggo-discount-id-profile">
-                    <h3>{c.user.category || 'Discount'} ID photo</h3>
+                    <h3>{Number(c.user.age) >= 60 ? 'Senior' : c.user.category ? categoryLabel(c.user.category) : 'Discount'} ID photo</h3>
                     <p>Saved from your registration for discount verification.</p>
                     <img src={c.user.discountIdPhoto} alt="Your saved discount ID photo" />
                 </Panel>
@@ -584,6 +584,7 @@ export function ClientEditProfile() {
                 <Choices
                     label="Profile passenger category"
                     options={['Regular', 'Student', 'PWD']}
+                    format={categoryLabel}
                     value={form.category || 'Regular'}
                     onChange={value => update({
                         category: value,
@@ -593,7 +594,7 @@ export function ClientEditProfile() {
 
                 {(['Student', 'PWD'].includes(form.category) || Number(form.age) >= 60) && (
                     <Panel className="ggo-discount-id-profile ggo-edit-discount-id">
-                        <h3>{Number(form.age) >= 60 ? 'Senior' : form.category} ID photo required</h3>
+                        <h3>{Number(form.age) >= 60 ? 'Senior' : categoryLabel(form.category)} ID photo required</h3>
                         <p>Upload a clear photo of the ID used to verify this fare category. Staff will review it before a discount is approved.</p>
                         {form.discountIdPhoto && <img src={form.discountIdPhoto} alt="Discount ID photo preview" />}
                         <label className="ggo-photo-upload" htmlFor="ggo-discount-id-photo">

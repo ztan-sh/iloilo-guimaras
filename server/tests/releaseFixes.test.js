@@ -294,3 +294,45 @@ test("FAIL: a trip whose whole motorcycle space is reserved for walk-ins shows 0
     assert.equal(open.motorcycleRemaining, 10);
     assert.equal(open.motorcycleFull, false);
 });
+
+// ---------------------------------------------------------------------------
+// Payment amount check (passenger confirms the amount before the receipt)
+// ---------------------------------------------------------------------------
+
+test("PASS: a declared amount equal to the server total is saved for the admin", async t => {
+    mockCheckout(t);
+    const res = response();
+    // One regular passenger, no motorcycle: ₱35, no PPA fee.
+    await createBooking({ user: { userId: owner }, body: { ...body(), declaredAmount: 35 } }, res);
+    assert.equal(res.statusCode, 201, res.body?.message);
+    assert.equal(res.body.booking.declaredAmount, 35);
+    assert.equal(res.body.booking.requiredAmount, 35);
+});
+
+for (const declaredAmount of [30, 40, 35.01, "abc", -35]) {
+    test(`FAIL: a declared amount of ${JSON.stringify(declaredAmount)} that is not the server total is refused`, async t => {
+        const { save } = mockCheckout(t);
+        const res = response();
+        await createBooking({ user: { userId: owner }, body: { ...body(), declaredAmount } }, res);
+        assert.equal(res.statusCode, 400);
+        assert.equal(save.mock.callCount(), 0);
+    });
+}
+
+test("FAIL: an edited client total cannot lower the amount the server expects", async t => {
+    const { save } = mockCheckout(t);
+    const res = response();
+    await createBooking({ user: { userId: owner }, body: { ...body(), requiredAmount: 1, declaredAmount: 1 } }, res);
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.body.code, "AMOUNT_MISMATCH");
+    assert.equal(res.body.requiredAmount, 35);
+    assert.equal(save.mock.callCount(), 0);
+});
+
+test("PASS: older app versions without a declared amount still book (saved as not provided)", async t => {
+    mockCheckout(t);
+    const res = response();
+    await createBooking({ user: { userId: owner }, body: body() }, res);
+    assert.equal(res.statusCode, 201, res.body?.message);
+    assert.equal(res.body.booking.declaredAmount, null);
+});

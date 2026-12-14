@@ -282,6 +282,13 @@ const bookingSchema = new mongoose.Schema(
             default: null
         },
 
+        // The amount the passenger typed as sent, confirmed before the
+        // receipt upload. Admins compare it with the receipt image.
+        declaredAmount: {
+            type: Number,
+            default: null
+        },
+
 
         // =========================
         // PAYMENT

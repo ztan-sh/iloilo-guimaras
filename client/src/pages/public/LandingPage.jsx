@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 import Navbar from "../../components/common/Navbar";
+import AppInstallPromptGate from "../../components/common/AppInstallPromptGate";
 import {
     FiArrowDown,
     FiArrowRight,
@@ -2148,6 +2149,9 @@ const LandingPage = () => {
                     </div>
                 </footer>
             </main>
+
+            {/* Popup inviting web visitors to download the Android app. */}
+            {!isNativeApp && <AppInstallPromptGate />}
         </>
     );
 };

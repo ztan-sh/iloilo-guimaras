@@ -2,6 +2,16 @@ import { DEFAULT_PRICES, discountCategory, passengerIdentity, personIssue, quote
 import { matchesTrip, todayInManila } from '../../Staff/staffUtils.js';
 
 export { todayInManila };
+// Reads what the passenger typed as the amount they sent ("355", "₱355.00",
+// "1,050") and compares it with the total to the centavo.
+export const parsePaidAmount = value => { const text = String(value ?? '').replace(/[₱,\s]/g, '').replace(/^php/i, ''); if (!/^\d+(\.\d{1,2})?$/.test(text)) return null; return Math.round(Number(text) * 100) / 100; };
+export const paidAmountIssue = (value, total) => {
+    const paid = parsePaidAmount(value); const due = Math.round((Number(total) || 0) * 100) / 100;
+    if (String(value ?? '').trim() === '') return 'Enter the amount shown on your receipt.';
+    if (paid === null) return 'Enter the amount as numbers only, for example 355 or 355.00.';
+    if (paid === due) return '';
+    return paid < due ? `You sent ${money(due - paid)} less than the total of ${money(due)}. Bookings with a short payment are rejected, so please pay the exact total before submitting.` : `You sent ${money(paid - due)} more than the total of ${money(due)}. Payments that do not match are rejected, so please check your receipt before submitting.`;
+};
 export const money = value => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(Number(value) || 0);
 export const discountAmountFor = booking => {
     const saved = Number(booking?.discountAmount) || 0;

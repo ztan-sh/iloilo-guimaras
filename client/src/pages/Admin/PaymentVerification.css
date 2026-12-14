@@ -307,8 +307,16 @@
     padding-left: 18px;
 }
 
-.payment-info:nth-child(-n + 3) {
+.payment-info:nth-child(-n + 6) {
     border-bottom: 1px solid #eeeeee;
+}
+
+.payment-info small {
+    display: block;
+    margin-top: 4px;
+    color: #858585;
+    font-size: 11px;
+    line-height: 1.4;
 }
 
 .payment-info span {

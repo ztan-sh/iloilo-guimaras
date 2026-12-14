@@ -12,6 +12,7 @@ import {
 } from './MobileUI';
 import { accountPerson, passwordIssue } from './mobileUtils';
 import {
+    categoryLabel,
     discountCategory,
     operationsStore,
     personIssue
@@ -347,6 +348,7 @@ export function ClientRegister() {
 
                     <Choices
                         options={['Regular', 'Student', 'PWD']}
+                        format={categoryLabel}
                         label="Passenger category"
                         value={f.category}
                         onChange={value =>
@@ -369,7 +371,7 @@ export function ClientRegister() {
                         <h3>Your discount ID photo</h3>
 
                         <small>
-                            Age 60+, Student or PWD: take a clear photo
+                            Age 60+, Student or PWD/Senior: take a clear photo
                             of a valid ID. Staff must approve it before
                             the discount applies.
                         </small>

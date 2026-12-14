@@ -536,6 +536,26 @@ router.post(
             req.body.stampFee = serverStampFee;
             req.body.ppaFee = serverPpaFee;
             req.body.requiredAmount = serverRequiredAmount;
+
+            // The passenger confirms the amount they sent before uploading the
+            // receipt. Check it against the server's own total, so an outdated
+            // fare on the phone or an edited request cannot slip through.
+            // Older app versions do not send it; those stay accepted (null).
+            let declaredAmount = null;
+            if (req.body.declaredAmount !== undefined && req.body.declaredAmount !== null && req.body.declaredAmount !== "") {
+                declaredAmount = Math.round(Number(req.body.declaredAmount) * 100) / 100;
+                if (!Number.isFinite(declaredAmount) || declaredAmount < 0) {
+                    return res.status(400).json({ success: false, message: "Enter the amount you sent as a number." });
+                }
+                if (declaredAmount !== serverRequiredAmount) {
+                    return res.status(400).json({
+                        success: false,
+                        code: "AMOUNT_MISMATCH",
+                        requiredAmount: serverRequiredAmount,
+                        message: `The total for this booking is PHP ${serverRequiredAmount.toFixed(2)}, but you entered PHP ${declaredAmount.toFixed(2)}. Please check your receipt. Bookings with a different amount are rejected.`
+                    });
+                }
+            }
             req.body.discountAmount = discountTotal;
             req.body.passengerDetails = normalizedPassengers;
 
@@ -664,6 +684,8 @@ router.post(
                             discountAmount: req.body.discountAmount,
 
                             requiredAmount: req.body.requiredAmount,
+
+                            declaredAmount,
 
                             totalPaid:
                                 null,
