@@ -42,13 +42,24 @@ const removeLegacy = key => {
     try { localStorage.removeItem(key); sessionStorage.removeItem(key); } catch { /* storage unavailable */ }
 };
 
+// IMPORTANT: a Capacitor plugin is a Proxy that answers *every* property,
+// including "then". Returning it from an async function (or a .then callback)
+// makes JavaScript treat it as a promise and wait forever, which left the
+// Android app on a white screen. So this function resolves to nothing, and
+// callers use `secureStore` directly afterwards.
 const loadSecureStore = async () => {
     if (!secureStore) {
-        const { SecureStorage } = await import("@aparajita/capacitor-secure-storage");
-        secureStore = SecureStorage;
+        const plugin = await import("@aparajita/capacitor-secure-storage");
+        secureStore = plugin.SecureStorage;
     }
-    return secureStore;
 };
+
+// Never let storage hold up app start-up for more than a moment.
+const STARTUP_TIMEOUT_MS = 2500;
+const withTimeout = (promise, ms) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Secure storage did not respond in time.")), ms);
+    promise.then(value => { clearTimeout(timer); resolve(value); }, error => { clearTimeout(timer); reject(error); });
+});
 
 // Call once before the app renders. On the website this does nothing.
 export async function initSecureSession({ native, store: testStore } = {}) {
@@ -56,19 +67,26 @@ export async function initSecureSession({ native, store: testStore } = {}) {
     if (testStore) secureStore = testStore;
     if (ready || !nativeApp()) { ready = true; return; }
     try {
-        const store = await loadSecureStore();
-        for (const key of SESSION_KEYS) {
-            let value = await store.get(key);
-            if (typeof value !== "string") value = "";
-            const legacy = legacyValue(key);
-            if (!value && legacy) {
-                // One-time move from localStorage into the Keystore.
-                await store.set(key, legacy);
-                value = legacy;
+        await withTimeout((async () => {
+            await loadSecureStore();
+            const found = new Map();
+            for (const key of SESSION_KEYS) {
+                let value = await secureStore.get(key);
+                if (typeof value !== "string") value = "";
+                const legacy = legacyValue(key);
+                if (!value && legacy) {
+                    // One-time move from localStorage into the Keystore.
+                    await secureStore.set(key, legacy);
+                    value = legacy;
+                }
+                found.set(key, value);
             }
-            if (value) memory.set(key, value); else memory.delete(key);
-            removeLegacy(key);
-        }
+            // Delete the old copies only after every key was read and saved.
+            for (const [key, value] of found) {
+                if (value) memory.set(key, value); else memory.delete(key);
+                removeLegacy(key);
+            }
+        })(), STARTUP_TIMEOUT_MS);
     } catch (error) {
         // If secure storage is unavailable, keep this run signed in from the
         // old location rather than signing the passenger out.
@@ -96,7 +114,7 @@ export function setSessionToken(key, value) {
     memory.set(key, value);
     removeLegacy(key);
     loadSecureStore()
-        .then(store => store.set(key, value))
+        .then(() => secureStore.set(key, value))
         .catch(error => console.warn("Unable to save the session securely:", error?.message || error));
 }
 
@@ -105,7 +123,7 @@ export function clearSessionToken(key) {
     removeLegacy(key);
     if (nativeApp()) {
         loadSecureStore()
-            .then(store => store.remove(key))
+            .then(() => secureStore.remove(key))
             .catch(() => { /* nothing stored */ });
     }
 }

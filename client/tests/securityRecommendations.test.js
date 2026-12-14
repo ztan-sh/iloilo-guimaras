@@ -77,3 +77,28 @@ test("signed boarding pass QR codes are recognized; plain references are not", (
         assert.equal(staffUtils.isSignedBoardingPass(value), false);
     }
 });
+
+test("Android start-up never waits on the plugin proxy (white-screen regression)", async () => {
+    localStorage.clear(); sessionStorage.clear();
+    localStorage.setItem("token", "old-passenger-jwt");
+    const base = fakeKeystore();
+    // Like a Capacitor plugin: every property, even "then", is a method.
+    const pluginLike = new Proxy(base, { get: (target, prop) => (prop in target ? target[prop] : () => Promise.reject(new Error(`${String(prop)}() is not implemented`))) });
+    const started = Date.now();
+    await session.initSecureSession({ native: true, store: pluginLike });
+    assert.ok(Date.now() - started < 1000);
+    assert.equal(session.getSessionToken("token"), "old-passenger-jwt");
+    session.setSessionToken("token", "next-jwt");
+    await flush();
+    assert.equal(base.data.get("token"), "next-jwt");
+});
+
+test("Android start-up still finishes when secure storage hangs", async () => {
+    localStorage.clear(); sessionStorage.clear();
+    localStorage.setItem("token", "old-passenger-jwt");
+    const stuck = { get: () => new Promise(() => {}), set: () => new Promise(() => {}), remove: () => new Promise(() => {}) };
+    await session.initSecureSession({ native: true, store: stuck });
+    // Signed in from the old copy, which is kept because it was not moved.
+    assert.equal(session.getSessionToken("token"), "old-passenger-jwt");
+    assert.equal(localStorage.getItem("token"), "old-passenger-jwt");
+});
