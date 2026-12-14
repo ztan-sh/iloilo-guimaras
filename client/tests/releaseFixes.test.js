@@ -107,3 +107,42 @@ test('PASS: passenger screens are loaded on demand, but their styles stay in the
     assert.match(app, /const MobileApp = lazy\(loadMobileState\);/);
     assert.match(app, /^import "\.\/pages\/passenger\/mobile\/Mobile\.css";/m);
 });
+
+// 14 Dec 2026: the PPA fee applies to motorcycle bookings only.
+import { DEFAULT_PRICES, quoteRide, passengerIdentity } from '../src/components/operations/operationsStore.js';
+
+const person = (id, category = 'Regular') => ({ id, name: `Passenger ${id}`, age: 30, gender: 'Female', category });
+const approved = p => ({ passenger: { id: p.id }, identity: passengerIdentity(p), status: 'approved', photo: 'x' });
+
+test('PASS: a passenger without a motorcycle pays only the ₱35 fare', () => {
+    const q = quoteRide(DEFAULT_PRICES, [person('a')], false);
+    assert.equal(q.ppa, 0);
+    assert.equal(q.total, 35);
+});
+
+test('FAIL: a passenger without a motorcycle is never quoted the ₱100 fare with PPA', () => {
+    assert.notEqual(quoteRide(DEFAULT_PRICES, [person('a')], false).total, 100);
+    assert.equal(quoteRide(DEFAULT_PRICES, [person('a'), person('b')], false).total, 70);
+});
+
+test('PASS: an approved student, PWD or senior pays only the discounted fare (₱28)', () => {
+    for (const p of [person('s', 'Student'), person('p', 'PWD'), { ...person('o'), age: 65 }]) {
+        const q = quoteRide(DEFAULT_PRICES, [p], false, [approved(p)]);
+        assert.equal(q.ppa, 0);
+        assert.equal(q.total, 28);
+    }
+});
+
+test('PASS: a motorcycle booking still adds the ₱65 PPA fee', () => {
+    const q = quoteRide(DEFAULT_PRICES, [person('a')], true);
+    assert.equal(q.ppa, 65);
+    assert.equal(q.total, 355);
+});
+
+test('PASS: the fare summary hides the PPA row when there is no motorcycle', () => {
+    assert.match(booking, /\{draft\.motorcycle && <div><dt>PPA fee<\/dt>/);
+    assert.doesNotMatch(booking, /'' : ''\} and PPA fee\./);
+    const walkIn = read('src/pages/Staff/StaffWalkIn.jsx');
+    assert.match(walkIn, /\{motorcycle && <StaffDetail label="PPA fee">/);
+    assert.match(walkIn, /motorcycle \? fares\.motorcycle \+ stampFee \+ fares\.ppa : 0/);
+});

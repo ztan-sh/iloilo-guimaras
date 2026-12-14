@@ -196,11 +196,11 @@ export function ClientDashboard() {
                             <div><dt>Small motorcycle stamp fee</dt><dd>{money(price('smallBikeStamp'))}</dd></div>
                             <div><dt>Big motorcycle (above 250cc)</dt><dd>{money(price('bigBike'))}</dd></div>
                             <div><dt>Big motorcycle stamp fee</dt><dd>{money(price('bigBikeStamp'))}</dd></div>
-                            <div><dt>PPA fee</dt><dd>{money(price('ppa'))} per booking</dd></div>
+                            <div><dt>PPA fee (motorcycle bookings)</dt><dd>{money(price('ppa'))} per booking</dd></div>
                         </dl>
                     </section>;
                 })()}
-                <p className="ggo-fare-pricing-note">Discounts require approval of a valid ID and apply to eligible passenger fares. Motorcycle fares, stamp fees, and PPA fees are separate. Final total depends on passengers, motorcycle type, and approved discounts.</p>
+                <p className="ggo-fare-pricing-note">Discounts require approval of a valid ID and apply to eligible passenger fares. Motorcycle fares, stamp fees, and PPA fees are separate. The PPA fee applies to motorcycle bookings only. Final total depends on passengers, motorcycle type, and approved discounts.</p>
                 <Button onClick={() => setFareListOpen(false)}>Done</Button>
             </MobileDialog>}
 
@@ -391,7 +391,7 @@ export function BookingTicket({ draft, fare }) {
     </section>;
 }
 export function FareSummary({ draft, fare }) {
-    return <Panel className="ggo-fare"><h2>Your crossing</h2><div className="ggo-fare-meta"><small>{draft.trip.vesselName} · {formatTime(draft.trip.departureTime)}</small><small>{draft.people.length} passenger{draft.people.length === 1 ? '' : 's'}</small></div><dl><div><dt>Ride type</dt><dd>{rideLabel(draft)}</dd></div><div><dt>Passenger fare</dt><dd>{money(fare.passengerFare)}</dd></div>{draft.motorcycle && <div><dt>{draft.motorcycleType === 'big-bike' ? 'Big bike (above 250cc)' : 'Small bike (250cc and below)'}</dt><dd>{money(fare.motorcycleFare)}</dd></div>}{draft.motorcycle && <div><dt>Stamp fee</dt><dd>{money(fare.stampFee)}</dd></div>}<div><dt>Passenger discounts</dt><dd>−{money(fare.discount)}</dd></div><div><dt>PPA fee</dt><dd>{money(fare.ppa)}</dd></div><div className="ggo-total"><dt>Total to pay</dt><dd>{money(fare.total)}</dd></div></dl><small>{fare.discount ? 'Passenger discounts · ID approved by staff' : 'Regular fare · No discount applied'}</small></Panel>;
+    return <Panel className="ggo-fare"><h2>Your crossing</h2><div className="ggo-fare-meta"><small>{draft.trip.vesselName} · {formatTime(draft.trip.departureTime)}</small><small>{draft.people.length} passenger{draft.people.length === 1 ? '' : 's'}</small></div><dl><div><dt>Ride type</dt><dd>{rideLabel(draft)}</dd></div><div><dt>Passenger fare</dt><dd>{money(fare.passengerFare)}</dd></div>{draft.motorcycle && <div><dt>{draft.motorcycleType === 'big-bike' ? 'Big bike (above 250cc)' : 'Small bike (250cc and below)'}</dt><dd>{money(fare.motorcycleFare)}</dd></div>}{draft.motorcycle && <div><dt>Stamp fee</dt><dd>{money(fare.stampFee)}</dd></div>}<div><dt>Passenger discounts</dt><dd>−{money(fare.discount)}</dd></div>{draft.motorcycle && <div><dt>PPA fee</dt><dd>{money(fare.ppa)}</dd></div>}<div className="ggo-total"><dt>Total to pay</dt><dd>{money(fare.total)}</dd></div></dl><small>{fare.discount ? 'Passenger discounts · ID approved by staff' : 'Regular fare · No discount applied'}</small></Panel>;
 }
 export function ClientBook() {
     const c = useClient(); const d = c.draft;
@@ -450,7 +450,7 @@ export function ClientBook() {
             </div>
             {d.motorcycle && <Panel><h3>Motorcycle details</h3><Field label="Plate number" value={d.plateNumber} onChange={e => change({ plateNumber: e.target.value })} placeholder="ABC 1234" required /></Panel>}
             {eligible.length > 0 && <Panel><label className="ggo-check"><input type="checkbox" checked={d.regularFare} onChange={e => change({ regularFare: e.target.checked })} />Continue at regular fare</label><small>Choose this to travel while an ID review is pending.</small></Panel>}
-            <p className="ggo-book-policy">Passenger 1 uses your profile. Ages 60+, Student and PWD need ID approval for a passenger discount. Your total includes the configured passenger fare{d.motorcycle ? ', motorcycle charge' : ''} and PPA fee.</p>
+            <p className="ggo-book-policy">Passenger 1 uses your profile. Ages 60+, Student and PWD need ID approval for a passenger discount. Your total includes the configured passenger fare{d.motorcycle ? ', motorcycle charge and PPA fee' : ''}.</p>
         </div>
         <Footer helper="Scroll for passenger details and discounts"><Button onClick={submit}>Continue · {money(fare.total)}</Button></Footer>
         {bikeQuestionOpen && <MobileDialog className="ggo-bike-dialog" title="What is your motorcycle engine capacity?" onClose={() => setBikeQuestionOpen(false)}>

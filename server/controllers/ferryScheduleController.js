@@ -640,10 +640,9 @@ walkInMotorcycleCapacity: Math.min(
         0,
         Number.isFinite(Number(walkInMotorcycleCapacity))
             ? Number(walkInMotorcycleCapacity)
-            : (
-                Number(motorcycleCapacity) ||
-                MOTORCYCLE_CAPACITY
-            )
+            // No walk-in reserve unless the admin sets one, so passengers
+            // can book motorcycle slots online (matches the model default).
+            : 0
     ),
     Math.max(
         0,
@@ -712,7 +711,7 @@ const createSchedulesBulk = async (req, res) => {
                 arrivalTime,
                 passengerCapacity: Math.max(1, Number(trip.passengerCapacity) || PASSENGER_CAPACITY),
                 motorcycleCapacity,
-                walkInMotorcycleCapacity: Math.min(Math.max(0, Number.isFinite(Number(trip.walkInMotorcycleCapacity)) ? Number(trip.walkInMotorcycleCapacity) : motorcycleCapacity), motorcycleCapacity),
+                walkInMotorcycleCapacity: Math.min(Math.max(0, Number.isFinite(Number(trip.walkInMotorcycleCapacity)) ? Number(trip.walkInMotorcycleCapacity) : 0), motorcycleCapacity),
                 active: true
             });
         }
@@ -957,8 +956,7 @@ schedule.walkInMotorcycleCapacity = Math.min(
         Number.isFinite(Number(walkInMotorcycleCapacity))
             ? Number(walkInMotorcycleCapacity)
             : Number(
-                schedule.walkInMotorcycleCapacity ??
-                schedule.motorcycleCapacity
+                schedule.walkInMotorcycleCapacity ?? 0
             )
     )
 );

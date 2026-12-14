@@ -28,7 +28,9 @@ export function quoteRide(prices, passengers, motorcycle, requests = [], regular
         return { id: person.id, category, percent, amount: round(prices.solo * percent / 100) };
     });
     const discount = round(discounts.reduce((sum, item) => sum + item.amount, 0));
-    return { passengerFare, motorcycleFare, stampFee, discounts, discount, ppa: prices.ppa, total: round(passengerFare + motorcycleFare + stampFee - discount + prices.ppa) };
+    // The PPA fee is charged on motorcycle bookings only.
+    const ppa = motorcycle ? round(Number(prices.ppa ?? 0)) : 0;
+    return { passengerFare, motorcycleFare, stampFee, discounts, discount, ppa, total: round(passengerFare + motorcycleFare + stampFee - discount + ppa) };
 }
 export const personIssue = person => !person.name?.trim() || person.age == null || person.age === "" || !Number.isInteger(Number(person.age)) || Number(person.age) < 0 || Number(person.age) > 120 || !person.gender ? "Enter every passenger’s name, age and gender." : person.category === "Senior" && Number(person.age) < 60 ? "Senior eligibility begins at age 60." : "";
 export const samplePhoto = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="360" viewBox="0 0 600 360"><rect width="600" height="360" rx="24" fill="#e4f5f2"/><text x="40" y="60" font-family="Arial" font-size="22" fill="#06655e">PREVIEW SAMPLE — NOT REAL IDENTIFICATION</text><rect x="40" y="90" width="140" height="190" rx="16" fill="#079d92"/><circle cx="110" cy="150" r="30" fill="#fff"/><path d="M60 250a50 50 0 0 1 100 0" fill="#fff"/><g font-family="Arial" fill="#1f1f1d"><text x="210" y="135" font-size="26">Sarah Fukiko</text><text x="210" y="180" font-size="22">Student · Age 24</text><text x="210" y="225" font-size="18">Sample valid student ID</text><text x="40" y="325" font-size="18">For testing the approval flow only</text></g></svg>');

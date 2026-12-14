@@ -74,10 +74,12 @@ test('client motorcycle answers are stored without changing fares, ownership, or
     assert.equal(legacy.statusCode, 201, legacy.body?.message);
     assert.equal(legacy.body.booking.motorcycleType, 'standard');
     const passengerOnly = response();
-    await createBooking({ user: { userId: owner }, body: { ...body, vehicleType: 'No Motorcycle', motorcycleType: 'big-bike', motorcycleFare: 0, requiredAmount: 105 } }, passengerOnly);
+    await createBooking({ user: { userId: owner }, body: { ...body, vehicleType: 'No Motorcycle', motorcycleType: 'big-bike', motorcycleFare: 0, requiredAmount: 40 } }, passengerOnly);
     assert.equal(passengerOnly.statusCode, 201, passengerOnly.body?.message);
     assert.equal(passengerOnly.body.booking.motorcycleType, '');
-    assert.equal(passengerOnly.body.booking.requiredAmount, 105);
+    // No motorcycle: the passenger pays only their fare (no PPA fee).
+    assert.equal(passengerOnly.body.booking.requiredAmount, 40);
+    assert.equal(passengerOnly.body.booking.ppaFee, 0);
 });
 
 test('invalid motorcycle answers are rejected before reserving or saving a booking', async t => {

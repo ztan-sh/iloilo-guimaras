@@ -36,7 +36,8 @@ const walkInFare = (passengers, motorcycle, prices = DEFAULT_PRICES) => {
     const passengerFare = round(billable * Number(prices.solo));
     const motorcycleFare = motorcycle ? round(Number(prices.motorcycle)) : 0;
     const stampFee = motorcycle ? round(Number(prices.smallBikeStamp)) : 0;
-    const ppaFee = round(Number(prices.ppa));
+    // PPA fee applies to motorcycle tickets only.
+    const ppaFee = motorcycle ? round(Number(prices.ppa)) : 0;
     return { passengerFare, motorcycleFare, stampFee, ppaFee, requiredAmount: round(passengerFare + motorcycleFare + stampFee + ppaFee) };
 };
 

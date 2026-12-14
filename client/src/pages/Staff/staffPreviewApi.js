@@ -125,7 +125,7 @@ export const createStaffPreviewApi = () => {
                 quote = quoteRide(prices, body.passengerDetails, motorcycle, ops.requests, body.regularFare, body.motorcycleType);
             }
             if (!Number.isInteger(body.passengers) || body.passengers < 1 || body.passengers > (motorcycle ? 3 : 10)) fail("Choose a valid passenger count.");
-            const total = quote ? quote.total : (motorcycle ? Math.max(0, body.passengers - 1) : body.passengers) * fares.passenger + (motorcycle ? fares.motorcycle + fares.stamp : 0) + fares.ppa;
+            const total = quote ? quote.total : (motorcycle ? Math.max(0, body.passengers - 1) : body.passengers) * fares.passenger + (motorcycle ? fares.motorcycle + fares.stamp + fares.ppa : 0);
             if (!body.passengerName?.trim() || !body.paymentReceived || body.totalCollected !== total) fail("Enter passenger details and confirm the collected cash.");
             const s = statistics(trip);
             if (s.paidPassengers + body.passengers > s.passengerCapacity || (motorcycle && (s.walkInMotorcycles >= s.walkInMotorcycleCapacity || s.motorcycles >= s.motorcycleCapacity))) fail("This sample departure has insufficient capacity.", 409);

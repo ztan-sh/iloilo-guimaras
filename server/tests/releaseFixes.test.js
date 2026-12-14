@@ -224,3 +224,73 @@ test("PASS: verify gives queue numbers in the same MT-05 format as checkout", as
     await bookingController.verifyPayment({ params: { id: String(id) }, admin: { id: owner }, body: {} }, res);
     assert.equal(saved?.$set?.queueNumber, "MT-05", res.body?.message);
 });
+
+// ---------------------------------------------------------------------------
+// 14 Dec 2026: motorcycle bookings and the PPA fee
+// ---------------------------------------------------------------------------
+const { createSchedule, createSchedulesBulk, calculateScheduleCapacity } = require("../controllers/ferryScheduleController");
+const { walkInFare } = require("../utils/fares");
+
+test("PASS: a passenger without a motorcycle pays only the passenger fare (no PPA fee)", async t => {
+    mockCheckout(t);
+    const res = response();
+    await createBooking({ user: { userId: owner }, body: body() }, res);
+    assert.equal(res.statusCode, 201, res.body?.message);
+    assert.equal(res.body.booking.ppaFee, 0);
+    assert.equal(res.body.booking.requiredAmount, 35);
+});
+
+test("FAIL: a passenger without a motorcycle is never charged the ₱65 PPA fee", async t => {
+    mockCheckout(t);
+    const res = response();
+    await createBooking({ user: { userId: owner }, body: { ...body(), ppaFee: 65, requiredAmount: 100 } }, res);
+    assert.equal(res.statusCode, 201, res.body?.message);
+    assert.notEqual(res.body.booking.requiredAmount, 100);
+    assert.equal(res.body.booking.ppaFee, 0);
+});
+
+test("PASS: a motorcycle booking still includes the PPA fee", async t => {
+    mockCheckout(t);
+    const res = response();
+    await createBooking({ user: { userId: owner }, body: { ...body(), vehicleType: "Motorcycle", motorcycleType: "standard", plateNumber: "ABC 123" } }, res);
+    assert.equal(res.statusCode, 201, res.body?.message);
+    assert.equal(res.body.booking.ppaFee, 65);
+    // 285 motorcycle (covers the driver) + 5 stamp + 65 PPA
+    assert.equal(res.body.booking.requiredAmount, 355);
+});
+
+test("PASS: walk-in passenger-only tickets have no PPA fee; motorcycle tickets keep it", () => {
+    assert.deepEqual(walkInFare(1, false), { passengerFare: 35, motorcycleFare: 0, stampFee: 0, ppaFee: 0, requiredAmount: 35 });
+    assert.equal(walkInFare(2, true).ppaFee, 65);
+    assert.equal(walkInFare(2, true).requiredAmount, 390);
+});
+
+test("PASS: a new trip without a walk-in reserve keeps every motorcycle slot open online", async t => {
+    let saved = null;
+    t.mock.method(FerrySchedule, "findOne", async () => null);
+    t.mock.method(FerrySchedule, "create", async doc => { saved = doc; return { ...doc, _id: "new" }; });
+    const res = response();
+    await createSchedule({ body: { vesselName: "MV Halili", route: "Iloilo → Guimaras", date: "2099-10-14", departureTime: "09:30", arrivalTime: "10:00", motorcycleCapacity: 10 } }, res);
+    assert.equal(res.statusCode, 201, res.body?.message);
+    assert.equal(saved.walkInMotorcycleCapacity, 0);
+});
+
+test("PASS: generated trips without a walk-in reserve keep motorcycle slots open online", async t => {
+    let inserted = [];
+    t.mock.method(FerrySchedule, "find", () => ({ select: () => ({ lean: async () => [] }) }));
+    t.mock.method(FerrySchedule, "insertMany", async docs => { inserted = docs; return docs; });
+    const res = response();
+    await createSchedulesBulk({ body: { trips: [{ vesselName: "MV Halili", route: "Iloilo → Guimaras", date: "2099-10-14", departureTime: "09:30", arrivalTime: "10:00", motorcycleCapacity: 10 }] } }, res);
+    assert.equal(res.statusCode, 201, res.body?.message);
+    assert.equal(inserted[0].walkInMotorcycleCapacity, 0);
+});
+
+test("FAIL: a trip whose whole motorcycle space is reserved for walk-ins shows 0 online slots", async () => {
+    const trip = { ...departure, walkInMotorcycleCapacity: 10 };
+    const full = await calculateScheduleCapacity(trip, [], []);
+    assert.equal(full.motorcycleRemaining, 0);
+    assert.equal(full.motorcycleFull, true);
+    const open = await calculateScheduleCapacity({ ...departure, walkInMotorcycleCapacity: 0 }, [], []);
+    assert.equal(open.motorcycleRemaining, 10);
+    assert.equal(open.motorcycleFull, false);
+});

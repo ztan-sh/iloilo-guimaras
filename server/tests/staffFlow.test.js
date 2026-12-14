@@ -51,9 +51,10 @@ test("terminal fare matches the current passenger checkout", () => {
     // Fare list: the motorcycle fare covers the driver; riders behind pay a seat.
     assert.deepEqual(terminalFare(2, true), { passengerFare: 35, motorcycleFare: 285, stampFee: 5, ppaFee: 65, requiredAmount: 390 });
     assert.equal(terminalFare(1, true).requiredAmount, 355);
-    assert.equal(terminalFare(1, false).requiredAmount, 100);
+    assert.equal(terminalFare(1, false).requiredAmount, 35);
+    assert.equal(terminalFare(1, false).ppaFee, 0);
     const custom = { solo: 40, motorcycle: 150, smallBikeStamp: 0, ppa: 65 };
-    assert.equal(terminalFare(3, false, custom).requiredAmount, 185);
+    assert.equal(terminalFare(3, false, custom).requiredAmount, 120);
 });
 
 test("walk-in cash tickets validate without invented age, gender or uploaded proof", async () => {

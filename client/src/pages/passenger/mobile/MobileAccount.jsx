@@ -68,7 +68,7 @@ export function ClientPass() {
             ...(discount > 0 ? [['Discount applied', -discount]] : []),
             ...(Number(b.motorcycleFare) > 0 ? [['Motorcycle fare', b.motorcycleFare]] : []),
             ...(Number(b.stampFee) > 0 ? [['Motorcycle stamp fee', b.stampFee]] : []),
-            ['PPA fee', b.ppaFee]
+            ...(Number(b.ppaFee) > 0 ? [['PPA fee', b.ppaFee]] : [])
         ];
         fareRows.forEach(([label, value]) => {
             pdf.text(String(label), 12, y);

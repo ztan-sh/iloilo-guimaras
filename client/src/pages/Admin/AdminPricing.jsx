@@ -341,7 +341,7 @@ export default function AdminPricing() {
                         <h2>Port fee</h2>
 
                         <PencilField
-                            label="PPA fee per booking (₱)"
+                            label="PPA fee per motorcycle booking (₱)"
                             type="number"
                             min="0"
                             step="0.01"
@@ -407,7 +407,7 @@ export default function AdminPricing() {
 
                     <div className="operations-inset">
                         <strong>
-                            PPA fee · {money(draft.ppa)} per booking
+                            PPA fee · {money(draft.ppa)} per motorcycle booking
                         </strong>
                         <p>
                             This configured fee is added at checkout and

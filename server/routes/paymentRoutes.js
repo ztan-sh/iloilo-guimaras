@@ -526,7 +526,9 @@ router.post(
                 : Number(configured.motorcycle);
             const serverStampFee = vehicleType !== "Motorcycle" ? 0 : motorcycleType === "big-bike"
                 ? Number(configured.bigBikeStamp) : Number(configured.smallBikeStamp);
-            const serverPpaFee = Number(configured.ppa);
+            // The PPA (Philippine Ports Authority) fee is charged on motorcycle
+            // bookings only. Passengers without a motorcycle pay only their fare.
+            const serverPpaFee = vehicleType === "Motorcycle" ? Number(configured.ppa) : 0;
             const serverRequiredAmount = Math.round((serverPassengerFare + serverMotorcycleFare + serverStampFee - discountTotal + serverPpaFee) * 100) / 100;
             // Persist server-calculated values, not the amounts supplied by the browser.
             req.body.passengerFare = serverPassengerFare;
